@@ -185,6 +185,7 @@ DECLARE_JOKER_EFFECT_FUNC(sock_and_buskin_joker_effect)
         joker_gfx##sheet_num##Tiles,  \
         joker_gfx##sheet_num##Pal,    \
         sheet_idx_,                   \
+        NULL,                         \
         desc_func_,                   \
         effect_func_                  \
     )

@@ -9,6 +9,7 @@
 #include "game_variables.h"
 #include "joker.h"
 #include "list.h"
+#include "mod.h"
 #include "util.h"
 #include "version.h"
 
@@ -33,6 +34,10 @@
 #define GIT_HASH_START  17 // starts after "GBALATRO-VERSION:" in the gbalatro_version var
 
 #define SAVE_LABEL_SIZE 16
+
+// Standard 4-byte-aligned GBA save-type marker so flashcarts and emulators detect 32KB SRAM
+__attribute__((section(".sram_id"), aligned(4), used)) static const char s_gba_sram_id[] =
+    "SRAM_V113";
 
 // clang-format off
 /**
@@ -75,10 +80,10 @@ static const SaveHeader SaveHeader_default = {
  * 1    | 'T'    | 'I'    | 'O'    | 'N'    | -            | Spells "- OPTIONS DATA -"
  * 2    | 'S'    | ' '    | 'D'    | 'A'    | -            | -
  * 3    | 'T'    | 'A'    | ' '    | '-'    | -            | -
- * 4    | SPEED  | CNTRST | READBL | MUSIC  | OPTN_VALUES  | All 5 option values, followed by some padding,
- * 5    | SOUND  | UNDEF  | UNDEF  | UNDEF  | -            | so that the next section starts at the beginning of the
- * 6    | UNDEF  | UNDEF  | UNDEF  | UNDEF  | -            | next 4-word row in a hex viewer
- * 7    | UNDEF  | UNDEF  | UNDEF  | UNDEF  | -            | -
+ * 4    | SPEED  | CNTRST | READBL | MUSIC  | OPTN_VALUES  | All 5 option values, followed by reserved alignment bytes,
+ * 5    | SOUND  | UNDEF  | UNDEF  | UNDEF  | -            | and modpack toggle persistence:
+ * 6    | MOD[0] | MOD[1] | MOD[2] | MOD[3] | MOD_MASK     | 32-bit bitmask of enabled modpacks
+ * 7    | HSH[0] | HSH[1] | HSH[2] | HSH[3] | MOD_HASH     | 32-bit FNV-1a hash of linked modpack ID list
  */
 // clang-format on
 typedef struct SaveOptions
@@ -89,7 +94,9 @@ typedef struct SaveOptions
     bool cards_more_readable;
     u8 music_volume;
     u8 sound_volume;
-    s8 padding[11];
+    s8 reserved[3];
+    u32 enabled_mods_mask;
+    u32 mods_config_hash;
 } SaveOptions;
 
 /**
@@ -103,12 +110,9 @@ static const SaveOptions SaveOptions_default = {
     .cards_more_readable = DEFAULT_MORE_READABLE,
     .music_volume = VOLUME_OPTION_MAX,
     .sound_volume = VOLUME_OPTION_MAX,
-    .padding = {
-        UNDEFINED, UNDEFINED, UNDEFINED,
-        UNDEFINED, UNDEFINED, UNDEFINED,
-        UNDEFINED, UNDEFINED, UNDEFINED,
-        UNDEFINED, UNDEFINED
-    }
+    .reserved = {UNDEFINED, UNDEFINED, UNDEFINED},
+    .enabled_mods_mask = 0,
+    .mods_config_hash = 0
 };
 // clang-format on
 
@@ -309,6 +313,8 @@ void save_options(void)
     options.cards_more_readable = get_cards_more_readable();
     options.music_volume = g_game_vars.music_volume;
     options.sound_volume = g_game_vars.sound_volume;
+    options.enabled_mods_mask = mod_get_enabled_mask();
+    options.mods_config_hash = mod_get_config_hash();
 
     write_sram(OPTIONS_ADDRESS, (const u8*)&options, sizeof(options));
     set_save_header(SAVE_SECTION_FLAG_OPTIONS);
@@ -318,11 +324,15 @@ void load_options(void)
 {
     SaveHeader header;
     SaveOptions options = SaveOptions_default;
+    bool loaded_from_sram = false;
 
     // If options data doesn't exist or is invalid, just don't read from
     // SRAM and apply the default values
     if (get_save_header(&header) && (header.valid_sections & SAVE_SECTION_FLAG_OPTIONS))
+    {
         read_sram(OPTIONS_ADDRESS, (u8*)&options, sizeof(options));
+        loaded_from_sram = true;
+    }
 
     g_game_vars.game_speed = options.game_speed;
     g_game_vars.music_volume = options.music_volume;
@@ -331,6 +341,15 @@ void load_options(void)
     set_volume(volume_module_step_to_val(g_game_vars.music_volume));
     set_cards_high_contrast(options.cards_high_contrast);
     set_cards_more_readable(options.cards_more_readable);
+
+    if (loaded_from_sram && options.mods_config_hash == mod_get_config_hash())
+    {
+        mod_set_enabled_mask(options.enabled_mods_mask);
+    }
+    else
+    {
+        mod_set_enabled_mask(mod_get_default_mask());
+    }
 }
 
 bool is_game_data_valid(void)

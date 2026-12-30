@@ -17,6 +17,7 @@
 #include "hand.h"
 #include "joker.h"
 #include "list.h"
+#include "mod.h"
 #include "random.h"
 #include "util.h"
 
@@ -89,7 +90,74 @@
     REGISTER_JOKER(sym, name, rarity, base_value, tiles, pal, sheet_idx, desc_fn, effect_fn)
 
 /**
- * @brief Extended registration macro for mod Jokers with dynamic descriptions or
+ * @brief Register a shop-rollable mod Joker belonging to a toggleable modpack defined with
+ *        @ref MOD_DEFINE_PACK. When the pack is disabled in the Mods menu, this Joker is
+ *        excluded from the 256-slot active Joker bank.
+ */
+#define MOD_REGISTER_PACK_JOKER( \
+    pack_sym,                    \
+    sym,                         \
+    name,                        \
+    rarity,                      \
+    base_value,                  \
+    tiles,                       \
+    pal,                         \
+    sheet_idx,                   \
+    desc_fn,                     \
+    effect_fn                    \
+)                                \
+    REGISTER_JOKER_IN_SECTION(   \
+        ".jokers.50_mod." #sym,  \
+        sym,                     \
+        name,                    \
+        rarity,                  \
+        base_value,              \
+        false,                   \
+        true,                    \
+        tiles,                   \
+        pal,                     \
+        sheet_idx,               \
+        MOD_PACK_REF(pack_sym),  \
+        desc_fn,                 \
+        effect_fn                \
+    )
+
+/**
+ * @brief Extended registration macro for modpack Jokers with dynamic descriptions or
+ *        non-rollable token behavior (`rollable_in_shop = false`).
+ */
+#define MOD_REGISTER_PACK_JOKER_EX( \
+    pack_sym,                       \
+    sym,                            \
+    name,                           \
+    rarity,                         \
+    base_value,                     \
+    is_desc_dynamic,                \
+    rollable_in_shop,               \
+    tiles,                          \
+    pal,                            \
+    sheet_idx,                      \
+    desc_fn,                        \
+    effect_fn                       \
+)                                   \
+    REGISTER_JOKER_IN_SECTION(      \
+        ".jokers.50_mod." #sym,     \
+        sym,                        \
+        name,                       \
+        rarity,                     \
+        base_value,                 \
+        is_desc_dynamic,            \
+        rollable_in_shop,           \
+        tiles,                      \
+        pal,                        \
+        sheet_idx,                  \
+        MOD_PACK_REF(pack_sym),     \
+        desc_fn,                    \
+        effect_fn                   \
+    )
+
+/**
+ * @brief Extended registration macro for standalone mod Jokers with dynamic descriptions or
  *        non-rollable token behavior (e.g. `rollable_in_shop = false`).
  */
 #define MOD_REGISTER_JOKER_EX(  \
@@ -116,6 +184,7 @@
         tiles,                  \
         pal,                    \
         sheet_idx,              \
+        NULL,                   \
         desc_fn,                \
         effect_fn               \
     )
@@ -163,11 +232,27 @@ static inline int mod_find_joker_id_by_name(const char* name)
 }
 
 /**
- * @brief Total number of Jokers registered across vanilla and all linked mods.
+ * @brief Total number of Jokers currently active in the compacted Joker bank (`<= 256`).
  */
 static inline size_t mod_get_joker_count(void)
 {
     return get_joker_registry_size();
+}
+
+/**
+ * @brief Total number of toggleable modpacks linked in the ROM.
+ */
+static inline size_t mod_get_pack_count(void)
+{
+    return mod_get_count();
+}
+
+/**
+ * @brief Return true if a specific modpack pointer is currently enabled.
+ */
+static inline bool mod_is_pack_enabled(const ModInfo* pack)
+{
+    return mod_is_enabled_ptr(pack);
 }
 
 /**

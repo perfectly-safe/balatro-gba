@@ -1,15 +1,26 @@
 /**
  * @file mod_jokers.c
  *
- * @brief Minimal example mod demonstrating linker-section Joker registration via `mod_api.h`.
+ * @brief Minimal example modpack demonstrating linker-section Modpack and Joker registration.
  */
 #include "example_joker_gfx.h"
 #include "mod_api.h"
 
+MOD_DEFINE_PACK(
+    example_mod,
+    "example_mod",
+    "Example Mod",
+    "GBAlatro",
+    "1.0",
+    "Adds Lucky Penny (+25 Chips, +5 Mult)",
+    true
+);
+
 MOD_DECLARE_DESC(lucky_penny_desc);
 MOD_DECLARE_EFFECT(lucky_penny_effect);
 
-MOD_REGISTER_JOKER(
+MOD_REGISTER_PACK_JOKER(
+    example_mod,
     lucky_penny,
     "Lucky Penny",
     COMMON_JOKER,

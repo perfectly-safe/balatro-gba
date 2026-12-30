@@ -110,6 +110,8 @@ SECTIONS
 		*(.roda)
 		*(.rodata.*)
 		*(.gnu.linkonce.r*)
+		. = ALIGN(4);
+		KEEP(*(.sram_id))
 		SORT(CONSTRUCTORS)
 		. = ALIGN(4);   /* REQUIRED. LD is flaky without it. */
 	} >rom = 0xff
@@ -127,6 +129,16 @@ SECTIONS
 		KEEP(*(.jokers))
 		. = ALIGN(4);
 		__jokers_end = .;
+	} >rom
+
+	.mods :
+	{
+		. = ALIGN(4);
+		__mods_start = .;
+		KEEP(*(SORT_BY_NAME(.mods.*)))
+		KEEP(*(.mods))
+		. = ALIGN(4);
+		__mods_end = .;
 	} >rom
 
 	.ARM.extab   : { *(.ARM.extab* .gnu.linkonce.armextab.*) } >rom
