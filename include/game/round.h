@@ -34,6 +34,17 @@ int get_played_top(void);
 int get_played_size(void);
 
 /**
+ * @brief Get the played cards array (`0..get_played_top()`).
+ */
+CardObject** get_played_array(void);
+
+/**
+ * @brief Get the score requirement of the current (or most recently finished) round's Blind.
+ */
+u32 round_get_blind_requirement(void);
+void round_refresh_blind_bg_colors(void);
+
+/**
  * @brief Get the index of the last discarded card
  *
  * @return int

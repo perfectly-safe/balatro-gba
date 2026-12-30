@@ -254,6 +254,7 @@ static bool s_last_hand_was_most_played = false;
 static bool s_held_card_triggered = false;
 static int s_last_discarded_face_count = 0;
 static bool s_death_prevented_this_round = false;
+static u32 s_last_round_blind_req = 0;
 static int s_before_scoring_delay = 0;
 
 static bool joker_object_score(
@@ -274,6 +275,16 @@ int get_played_top(void)
 int get_played_size(void)
 {
     return s_played_top + 1;
+}
+
+CardObject** get_played_array(void)
+{
+    return s_played_hand;
+}
+
+u32 round_get_blind_requirement(void)
+{
+    return s_last_round_blind_req;
 }
 
 /**
@@ -423,6 +434,34 @@ static void get_played_distribution(u8 ranks_out[NUM_RANKS], u8 suits_out[NUM_SU
  * BACKGROUND MANIPULATION
  ******************************************************************************/
 
+void round_refresh_blind_bg_colors(void)
+{
+    if (game_is_dark_bg_active())
+    {
+        memset16(&pal_bg_mem[BLIND_BG_PRIMARY_PAL_IDX], RGB15(2, 2, 2), 1);
+        memset16(&pal_bg_mem[BLIND_BG_SECONDARY_PAL_IDX], RGB15(5, 5, 5), 1);
+        memset16(&pal_bg_mem[BLIND_BG_SHADOW_PAL_IDX], RGB15(1, 1, 1), 1);
+    }
+    else
+    {
+        memset16(
+            &pal_bg_mem[BLIND_BG_PRIMARY_PAL_IDX],
+            blind_get_color(g_game_vars.current_blind, BLIND_BACKGROUND_MAIN_COLOR_INDEX),
+            1
+        );
+        memset16(
+            &pal_bg_mem[BLIND_BG_SECONDARY_PAL_IDX],
+            blind_get_color(g_game_vars.current_blind, BLIND_BACKGROUND_SECONDARY_COLOR_INDEX),
+            1
+        );
+        memset16(
+            &pal_bg_mem[BLIND_BG_SHADOW_PAL_IDX],
+            blind_get_color(g_game_vars.current_blind, BLIND_BACKGROUND_SHADOW_COLOR_INDEX),
+            1
+        );
+    }
+}
+
 void round_change_background_selecting(void)
 {
     tte_erase_rect_wrapper(HAND_SIZE_RECT_PLAYING);
@@ -462,21 +501,7 @@ void round_change_background_selecting(void)
 
         // This would change the palette of the background to match the blind, but the backgroun
         // doesn't use the blind token's exact colors so a different approach is required
-        memset16(
-            &pal_bg_mem[BLIND_BG_PRIMARY_PAL_IDX],
-            blind_get_color(g_game_vars.current_blind, BLIND_BACKGROUND_MAIN_COLOR_INDEX),
-            1
-        );
-        memset16(
-            &pal_bg_mem[BLIND_BG_SECONDARY_PAL_IDX],
-            blind_get_color(g_game_vars.current_blind, BLIND_BACKGROUND_SECONDARY_COLOR_INDEX),
-            1
-        );
-        memset16(
-            &pal_bg_mem[BLIND_BG_SHADOW_PAL_IDX],
-            blind_get_color(g_game_vars.current_blind, BLIND_BACKGROUND_SHADOW_COLOR_INDEX),
-            1
-        );
+        round_refresh_blind_bg_colors();
 
         for (int i = 0; i < NUM_ELEM_IN_ARR(game_round_buttons); i++)
         {
@@ -876,11 +901,12 @@ static inline void card_in_hand_loop_handle_discard_and_shuffling(
 
             if (!s_sound_played)
             {
-                play_sfx(
-                    SFX_CARD_DRAW,
-                    MM_BASE_PITCH_RATE + s_cards_discarded * PITCH_STEP_DISCARD_SFX,
-                    SFX_DEFAULT_VOLUME
-                );
+                int sfx_rate = MM_BASE_PITCH_RATE + s_cards_discarded * PITCH_STEP_DISCARD_SFX;
+                if (sfx_rate < 256)
+                {
+                    sfx_rate = 256;
+                }
+                play_sfx(SFX_CARD_DRAW, (mm_word)sfx_rate, SFX_DEFAULT_VOLUME);
                 s_sound_played = true;
             }
 
@@ -1480,7 +1506,7 @@ static inline void finish_undiscarded_card_animation(CardObject** undiscarded_ca
 
 static inline void select_cards_in_played_hand(void)
 {
-    switch (get_hand_type()) // select the cards that apply to the hand type
+    switch (get_base_hand_type()) // select the cards that apply to the underlying hand type
     {
         case NONE:
             break;
@@ -1636,8 +1662,11 @@ static inline void cards_in_hand_update_loop(void)
                     break;
             }
 
-            hand[i]->tx = hand_x;
-            hand[i]->ty = hand_y;
+            if (hand[i] != NULL)
+            {
+                hand[i]->tx = hand_x;
+                hand[i]->ty = hand_y;
+            }
         }
     }
 }
@@ -2501,6 +2530,8 @@ void round_on_init(void)
 
     hand_set_nb_selected_cards(0);
     s_cards_drawn = 0;
+    s_cards_discarded = 0;
+    s_sound_played = false;
 
     sprite_destroy(&g_game_vars.playing_blind_token);
     g_game_vars.playing_blind_token = blind_token_new(
@@ -2531,6 +2562,7 @@ void round_on_init(void)
 
     Rect blind_req_text_rect = BLIND_REQ_TEXT_RECT;
     u32 blind_requirement = blind_get_requirement(g_game_vars.current_blind, g_game_vars.ante);
+    s_last_round_blind_req = blind_requirement;
 
     char blind_req_str_buff[UINT_MAX_DIGITS + 1];
 

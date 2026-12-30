@@ -186,7 +186,7 @@ bool item_is_owned(Item* item)
     return item->is_owned;
 }
 
-void item_sell(Item* item)
+void item_sell_ex(Item* item, bool award_money)
 {
     GBAL_RETURN_IF_NULL(item, RET_NONE);
 
@@ -198,11 +198,19 @@ void item_sell(Item* item)
         return;
     }
 
-    g_game_vars.money += sell_price;
-    display_money();
+    if (award_money)
+    {
+        g_game_vars.money += sell_price;
+        display_money();
+    }
     play_sfx(SFX_COIN1_MONEY_CHNG, MM_BASE_PITCH_RATE, SFX_DEFAULT_VOLUME);
     sprite_object_erase_text_under((SpriteObject*)item);
     item_start_discard_animation(item);
+}
+
+void item_sell(Item* item)
+{
+    item_sell_ex(item, true);
 }
 
 void item_print_buy_price_under(Item* item)

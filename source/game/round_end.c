@@ -369,7 +369,14 @@ static void round_end_update_blind_reward(void)
         tte_erase_rect_wrapper(BLIND_REWARD_RECT);
         tte_erase_rect_wrapper(BLIND_REQ_TEXT_RECT);
         sprite_hide(g_game_vars.playing_blind_token);
-        affine_background_load_palette(affine_background_gfxPal);
+        if (game_is_dark_bg_active())
+        {
+            affine_background_set_color(RGB15(2, 2, 2));
+        }
+        else
+        {
+            affine_background_load_palette(affine_background_gfxPal);
+        }
         state_machine_change_state(&round_end_sm, BLIND_PANEL_EXIT);
         g_game_vars.timer = TM_ZERO;
     }
@@ -474,7 +481,16 @@ static inline void round_end_print_current_reward(void)
         if (!s_should_increment_curr_reward())
             return;
 
-        s_reward_data[s_current_reward].remaining--;
+        int step = 1;
+        if (s_current_reward == REWARD_TYPE_JOKERS && s_reward_data[s_current_reward].count > 10)
+        {
+            step = (s_reward_data[s_current_reward].count + 7) / 8;
+            if (step > s_reward_data[s_current_reward].remaining)
+            {
+                step = s_reward_data[s_current_reward].remaining;
+            }
+        }
+        s_reward_data[s_current_reward].remaining -= step;
         int accumulated_reward =
             s_reward_data[s_current_reward].count - s_reward_data[s_current_reward].remaining;
 

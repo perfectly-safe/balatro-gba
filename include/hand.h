@@ -109,6 +109,12 @@ void compute_hand_value_info(void);
 enum HandType get_hand_type(void);
 
 /**
+ * @brief Get the unpromoted underlying hand type (used for scoring-card selection when a Joker
+ *        promotes the poker hand tier, e.g. Jokkelganger).
+ */
+enum HandType get_base_hand_type(void);
+
+/**
  * @brief Get the contained hands within the selected hand
  *
  * @return ContainedHandTypes*

@@ -54,6 +54,7 @@ typedef struct Hand
 
     // Hand Type
     enum HandType hand_type;
+    enum HandType base_hand_type;
     ContainedHandTypes contained_hands;
 
     enum HandState state;
@@ -65,6 +66,7 @@ static Hand s_hand = {
     .hand_top = -1,
     .hand_selections = 0,
     .hand_type = NONE,
+    .base_hand_type = NONE,
     .contained_hands = {{{0}}},
     .state = HAND_TAGS,
     .sort_by_suit = false
@@ -136,6 +138,11 @@ enum HandType get_hand_type(void)
     return s_hand.hand_type;
 }
 
+enum HandType get_base_hand_type(void)
+{
+    return s_hand.base_hand_type;
+}
+
 ContainedHandTypes* get_contained_hands(void)
 {
     return &s_hand.contained_hands;
@@ -157,11 +164,49 @@ static void print_hand_type(const char* hand_type_str)
     );
 }
 
+static void apply_hand_promotion(void)
+{
+    int steps = game_get_hand_promote_steps();
+    for (int i = 0; i < steps; i++)
+    {
+        switch (s_hand.hand_type)
+        {
+            case HIGH_CARD:
+                s_hand.hand_type = PAIR;
+                s_hand.contained_hands.PAIR = 1;
+                break;
+            case PAIR:
+                s_hand.hand_type = THREE_OF_A_KIND;
+                s_hand.contained_hands.THREE_OF_A_KIND = 1;
+                break;
+            case TWO_PAIR:
+                s_hand.hand_type = FULL_HOUSE;
+                s_hand.contained_hands.FULL_HOUSE = 1;
+                break;
+            case THREE_OF_A_KIND:
+                s_hand.hand_type = FOUR_OF_A_KIND;
+                s_hand.contained_hands.FOUR_OF_A_KIND = 1;
+                break;
+            case FOUR_OF_A_KIND:
+                s_hand.hand_type = FIVE_OF_A_KIND;
+                s_hand.contained_hands.FIVE_OF_A_KIND = 1;
+                break;
+            default:
+                return;
+        }
+    }
+}
+
 void compute_hand_value_info(void)
 {
     tte_erase_rect_wrapper(HAND_TYPE_RECT);
     s_hand.contained_hands = compute_contained_hand_types();
-    s_hand.hand_type = compute_hand_type(s_hand.contained_hands);
+    s_hand.base_hand_type = compute_hand_type(s_hand.contained_hands);
+    s_hand.hand_type = s_hand.base_hand_type;
+    if (s_hand.hand_type != NONE)
+    {
+        apply_hand_promotion();
+    }
 
     HandValues hand_values = HAND_BASE_VALUES[s_hand.hand_type];
 
@@ -452,8 +497,6 @@ static bool hand_contains_straight(u8* ranks)
                     return true;
             }
         }
-
-        return false;
     }
     else
     {
@@ -513,6 +556,42 @@ static bool hand_contains_straight(u8* ranks)
             if (longest_short_cut_at[i] >= get_straight_and_flush_size())
             {
                 return true;
+            }
+        }
+    }
+
+    if (game_is_wrap_straight_active())
+    {
+        int min_len = get_straight_and_flush_size();
+        bool shortcut = is_shortcut_joker_active();
+        for (int start = 0; start < NUM_RANKS; start++)
+        {
+            if (!ranks[start])
+            {
+                continue;
+            }
+            int count = 1;
+            int gap = 0;
+            for (int step = 1; step < NUM_RANKS; step++)
+            {
+                int r = (start + step) % NUM_RANKS;
+                if (ranks[r])
+                {
+                    count++;
+                    gap = 0;
+                    if (count >= min_len)
+                    {
+                        return true;
+                    }
+                }
+                else if (shortcut && gap == 0)
+                {
+                    gap = 1;
+                }
+                else
+                {
+                    break;
+                }
             }
         }
     }
@@ -752,6 +831,66 @@ int find_straight_in_played_cards(CardObject** played, int top, int min_len, boo
         }
         return final_card_count;
     }
+
+    if (game_is_wrap_straight_active())
+    {
+        int best_wrap_len = 0;
+        u8 best_wrap_ranks[NUM_RANKS] = {0};
+
+        for (int start = 0; start < NUM_RANKS; start++)
+        {
+            if (!ranks[start])
+            {
+                continue;
+            }
+            u8 cur_ranks[NUM_RANKS] = {0};
+            cur_ranks[start] = 1;
+            int count = 1;
+            int gap = 0;
+            for (int step = 1; step < NUM_RANKS; step++)
+            {
+                int r = (start + step) % NUM_RANKS;
+                if (ranks[r])
+                {
+                    cur_ranks[r] = 1;
+                    count++;
+                    gap = 0;
+                }
+                else if (is_shortcut_active && gap == 0)
+                {
+                    gap = 1;
+                }
+                else
+                {
+                    break;
+                }
+            }
+            if (count >= min_len && count > best_wrap_len)
+            {
+                best_wrap_len = count;
+                for (int r = 0; r < NUM_RANKS; r++)
+                {
+                    best_wrap_ranks[r] = cur_ranks[r];
+                }
+            }
+        }
+
+        if (best_wrap_len >= min_len)
+        {
+            int final_card_count = 0;
+            for (int i = 0; i <= top; i++)
+            {
+                if (played[i] && played[i]->card && best_wrap_ranks[played[i]->card->rank] > 0)
+                {
+                    out_selection[i] = true;
+                    best_wrap_ranks[played[i]->card->rank]--;
+                    final_card_count++;
+                }
+            }
+            return final_card_count;
+        }
+    }
+
     return 0;
 }
 

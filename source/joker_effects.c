@@ -1132,7 +1132,7 @@ static u32 walkie_talkie_joker_effect(
 
     u32 effect_flags_ret = JOKER_EFFECT_FLAG_NONE;
 
-    if (scored_card->rank == TEN || scored_card->rank == FOUR)
+    if (card_matches_rank(scored_card, TEN) || card_matches_rank(scored_card, FOUR))
     {
         *joker_effect = &s_shared_joker_effect;
 
@@ -1155,19 +1155,13 @@ static u32 fibonnaci_joker_effect(
 
     u32 effect_flags_ret = JOKER_EFFECT_FLAG_NONE;
 
-    switch (scored_card->rank)
+    if (card_matches_rank(scored_card, ACE) || card_matches_rank(scored_card, TWO) ||
+        card_matches_rank(scored_card, THREE) || card_matches_rank(scored_card, FIVE) ||
+        card_matches_rank(scored_card, EIGHT))
     {
-        case ACE:
-        case TWO:
-        case THREE:
-        case FIVE:
-        case EIGHT:
-            *joker_effect = &s_shared_joker_effect;
-            (*joker_effect)->mult = 8;
-            effect_flags_ret = JOKER_EFFECT_FLAG_MULT;
-            break;
-        default:
-            break;
+        *joker_effect = &s_shared_joker_effect;
+        (*joker_effect)->mult = 8;
+        effect_flags_ret = JOKER_EFFECT_FLAG_MULT;
     }
 
     return effect_flags_ret;
@@ -1479,21 +1473,12 @@ static u32 even_steven_joker_effect(
 
     u32 effect_flags_ret = JOKER_EFFECT_FLAG_NONE;
 
-    switch (scored_card->rank)
+    if (card_is_even_rank(scored_card))
     {
-        case KING:
-        case QUEEN:
-        case JACK:
-            break;
-        default:
-            if (card_get_value(scored_card) % 2 == 0)
-            {
-                *joker_effect = &s_shared_joker_effect;
+        *joker_effect = &s_shared_joker_effect;
 
-                (*joker_effect)->mult = 4;
-                effect_flags_ret = JOKER_EFFECT_FLAG_MULT;
-            }
-            break;
+        (*joker_effect)->mult = 4;
+        effect_flags_ret = JOKER_EFFECT_FLAG_MULT;
     }
 
     return effect_flags_ret;
@@ -1510,7 +1495,7 @@ static u32 odd_todd_joker_effect(
 
     u32 effect_flags_ret = JOKER_EFFECT_FLAG_NONE;
 
-    if (card_get_value(scored_card) % 2 == 1) // todo test ace
+    if (card_is_odd_rank(scored_card))
     {
         *joker_effect = &s_shared_joker_effect;
 
@@ -1835,6 +1820,7 @@ static u32 blueprint_brainstorm_joker_effect(
     if (joker_event == JOKER_EVENT_ON_JOKER_CREATED ||
         joker_event == JOKER_EVENT_ON_JOKER_ACQUIRED ||
         joker_event == JOKER_EVENT_ON_JOKER_REMOVED || joker_event == JOKER_EVENT_ON_JOKER_SOLD ||
+        joker_event == JOKER_EVENT_ON_OTHER_JOKER_SOLD ||
         joker_event == JOKER_EVENT_ON_SHOP_REROLL ||
         joker_event == JOKER_EVENT_ON_HAND_SCORED_END || joker_event == JOKER_EVENT_ON_ROUND_END ||
         joker_event == JOKER_EVENT_ON_DEATH_PREVENT)
@@ -1958,23 +1944,18 @@ static u32 hack_joker_effect(
 
         case JOKER_EVENT_ON_CARD_SCORED_END:
             // Works the same way as Dusk, but check what rank the card is
-            switch (scored_card->rank)
+            if (card_matches_rank(scored_card, TWO) || card_matches_rank(scored_card, THREE) ||
+                card_matches_rank(scored_card, FOUR) || card_matches_rank(scored_card, FIVE))
             {
-                case TWO:
-                case THREE:
-                case FOUR:
-                case FIVE:
-                    *joker_effect = &s_shared_joker_effect;
+                *joker_effect = &s_shared_joker_effect;
 
-                    (*joker_effect)->retrigger =
-                        (*p_last_retriggered_index < get_scored_card_index());
-                    if ((*joker_effect)->retrigger)
-                    {
-                        *p_last_retriggered_index = get_scored_card_index();
-                        (*joker_effect)->message = "Again!";
-                        effect_flags_ret = JOKER_EFFECT_FLAG_RETRIGGER | JOKER_EFFECT_FLAG_MESSAGE;
-                    }
-                    break;
+                (*joker_effect)->retrigger = (*p_last_retriggered_index < get_scored_card_index());
+                if ((*joker_effect)->retrigger)
+                {
+                    *p_last_retriggered_index = get_scored_card_index();
+                    (*joker_effect)->message = "Again!";
+                    effect_flags_ret = JOKER_EFFECT_FLAG_RETRIGGER | JOKER_EFFECT_FLAG_MESSAGE;
+                }
             }
             break;
 

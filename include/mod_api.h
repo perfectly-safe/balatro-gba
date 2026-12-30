@@ -458,6 +458,102 @@ static inline int mod_count_full_deck_rank(u8 rank)
 }
 
 /**
+ * @brief Return the played cards array (`0..get_played_top()`).
+ */
+static inline CardObject** mod_get_played_array(void)
+{
+    return get_played_array();
+}
+
+/**
+ * @brief Return the Blind score requirement for the current / just-completed round.
+ */
+static inline u32 mod_get_round_blind_requirement(void)
+{
+    return round_get_blind_requirement();
+}
+
+/**
+ * @brief Add or remove a wrap-around straight source (e.g. Recursion: Q-K-A-2-3).
+ */
+static inline void mod_add_wrap_straight_source(int delta)
+{
+    game_add_wrap_straight_source(delta);
+}
+
+/**
+ * @brief Add or remove a poker-hand tier promotion source (e.g. Jokkelganger).
+ */
+static inline void mod_add_hand_promote_source(int delta)
+{
+    game_add_hand_promote_source(delta);
+}
+
+/**
+ * @brief Add or remove a face-cards-as-numbers source (e.g. Prosopagnosia).
+ */
+static inline void mod_add_face_as_number_source(int delta)
+{
+    game_add_face_as_number_source(delta);
+}
+
+/**
+ * @brief Compare a card's rank respecting face-as-number modifiers (e.g. Prosopagnosia).
+ */
+static inline bool mod_card_matches_rank(Card* card, u8 target_rank)
+{
+    return card_matches_rank(card, target_rank);
+}
+
+/**
+ * @brief Add or remove a dark round-background override source (e.g. The Pentacle Form 3).
+ */
+static inline void mod_add_dark_bg_source(int delta)
+{
+    game_add_dark_bg_source(delta);
+}
+
+/**
+ * @brief Return the sell value of the Joker currently being sold (valid in ON_OTHER_JOKER_SOLD).
+ */
+static inline int mod_get_last_sold_joker_value(void)
+{
+    return game_get_last_sold_joker_value();
+}
+
+/**
+ * @brief Return the 0-based slot index of @p joker in the owned Jokers list (or UNDEFINED).
+ */
+static inline int mod_get_joker_index(const Joker* joker)
+{
+    return game_get_joker_index(joker);
+}
+
+/**
+ * @brief Replace an owned Joker with a newly created instance of @p new_joker_id in place.
+ */
+static inline bool mod_transform_joker(Joker* self, int new_joker_id)
+{
+    return game_transform_joker(self, new_joker_id);
+}
+
+/**
+ * @brief Destroy all owned Jokers matching @p target_joker_id (excluding @p excluded).
+ */
+static inline int mod_destroy_owned_jokers_by_id(int target_joker_id, const Joker* excluded)
+{
+    return game_destroy_owned_jokers_by_id(target_joker_id, excluded);
+}
+
+/**
+ * @brief Register a run-scoped callback invoked whenever any Joker is added to owned slots.
+ */
+static inline void mod_register_joker_acquired_hook(GameJokerAcquiredHook hook)
+{
+    game_register_joker_acquired_hook(hook);
+}
+
+/**
  * @brief Read a boolean modpack config option by pack pointer and 0-based option index.
  */
 static inline bool mod_get_cfg_bool(const ModInfo* pack, int opt_idx)

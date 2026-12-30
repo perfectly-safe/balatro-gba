@@ -1,0 +1,1046 @@
+/**
+ * @file mod_jokers.c
+ *
+ * @brief "Clanker Edition" modpack — 14 custom non-vanilla Jokers ported from the
+ *        original Clanker Edition mod onto GBAlatro's linker-section modding API.
+ *
+ * Build with: `make MODS=clanker` or `make MODS=all`
+ */
+#include "ck_envious.h"
+#include "ck_joker_voorhees.h"
+#include "ck_jokkelganger.h"
+#include "ck_jonald.h"
+#include "ck_last_dance.h"
+#include "ck_overkill.h"
+#include "ck_pentacle_1.h"
+#include "ck_pentacle_2.h"
+#include "ck_pentacle_3.h"
+#include "ck_prosopagnosia.h"
+#include "ck_recursion.h"
+#include "ck_service_ace.h"
+#include "ck_sloth.h"
+#include "ck_vainglorious.h"
+#include "mod_api.h"
+
+// Forward-declare Sin & Pentacle JokerInfos for cross-referencing without hardcoded IDs
+static const JokerInfo ck_04_vainglorious_joker_info;
+static const JokerInfo ck_05_sloth_joker_info;
+static const JokerInfo ck_06_envious_joker_info;
+static const JokerInfo ck_07_pentacle_1_joker_info;
+static const JokerInfo ck_08_pentacle_2_joker_info;
+static const JokerInfo ck_09_pentacle_3_joker_info;
+
+// Tracks which of the 7 Sins the player has owned during the current run.
+// Bits: 0=Greedy, 1=Lusty, 2=Wrathful, 3=Gluttonous, 4=Vainglorious, 5=Sloth, 6=Envious
+static u8 s_acquired_sins_mask = 0;
+
+static int ck_get_sin_bit_for_id(int joker_id)
+{
+    if (joker_id < 0)
+    {
+        return UNDEFINED;
+    }
+
+    if (joker_id == mod_find_joker_id_by_name("Greedy Joker"))
+    {
+        return 0;
+    }
+    if (joker_id == mod_find_joker_id_by_name("Lusty Joker"))
+    {
+        return 1;
+    }
+    if (joker_id == mod_find_joker_id_by_name("Wrathful Joker"))
+    {
+        return 2;
+    }
+    if (joker_id == mod_find_joker_id_by_name("Gluttonous Joker"))
+    {
+        return 3;
+    }
+    if (joker_id == mod_find_joker_id_by_info(&ck_04_vainglorious_joker_info))
+    {
+        return 4;
+    }
+    if (joker_id == mod_find_joker_id_by_info(&ck_05_sloth_joker_info))
+    {
+        return 5;
+    }
+    if (joker_id == mod_find_joker_id_by_info(&ck_06_envious_joker_info))
+    {
+        return 6;
+    }
+
+    return UNDEFINED;
+}
+
+static int ck_count_acquired_sins(void)
+{
+    int count = 0;
+    for (int i = 0; i < 7; i++)
+    {
+        if (s_acquired_sins_mask & (1U << i))
+        {
+            count++;
+        }
+    }
+    return count;
+}
+
+static void ck_sync_owned_sins_and_unlock_pentacle(void)
+{
+    List* jokers = get_jokers_list();
+    if (jokers != NULL)
+    {
+        ListItr itr = list_itr_create(jokers);
+        JokerObject* obj;
+        while ((obj = list_itr_next(&itr)))
+        {
+            if (obj->joker != NULL)
+            {
+                int bit = ck_get_sin_bit_for_id(obj->joker->id);
+                if (bit != UNDEFINED)
+                {
+                    s_acquired_sins_mask |= (u8)(1U << bit);
+                }
+            }
+        }
+    }
+
+    if (ck_count_acquired_sins() >= 2)
+    {
+        int form1_id = mod_find_joker_id_by_info(&ck_07_pentacle_1_joker_info);
+        int form2_id = mod_find_joker_id_by_info(&ck_08_pentacle_2_joker_info);
+        int form3_id = mod_find_joker_id_by_info(&ck_09_pentacle_3_joker_info);
+        bool evolved_owned = (form2_id != UNDEFINED && is_joker_owned(form2_id)) ||
+                             (form3_id != UNDEFINED && is_joker_owned(form3_id));
+        if (form1_id != UNDEFINED && !evolved_owned)
+        {
+            mod_unlock_joker_in_shop(form1_id);
+        }
+    }
+}
+
+static void ck_on_any_joker_acquired(int joker_id)
+{
+    int bit = ck_get_sin_bit_for_id(joker_id);
+    if (bit != UNDEFINED)
+    {
+        s_acquired_sins_mask |= (u8)(1U << bit);
+        ck_sync_owned_sins_and_unlock_pentacle();
+    }
+}
+
+static void ck_devour_held_sins(const Joker* excluded)
+{
+    static const char* const VANILLA_SIN_NAMES[] = {
+        "Greedy Joker",
+        "Lusty Joker",
+        "Wrathful Joker",
+        "Gluttonous Joker",
+    };
+
+    for (size_t i = 0; i < sizeof(VANILLA_SIN_NAMES) / sizeof(VANILLA_SIN_NAMES[0]); i++)
+    {
+        int id = mod_find_joker_id_by_name(VANILLA_SIN_NAMES[i]);
+        if (id != UNDEFINED)
+        {
+            mod_destroy_owned_jokers_by_id(id, excluded);
+        }
+    }
+
+    const JokerInfo* custom_sins[] = {
+        &ck_04_vainglorious_joker_info,
+        &ck_05_sloth_joker_info,
+        &ck_06_envious_joker_info,
+    };
+
+    for (size_t i = 0; i < sizeof(custom_sins) / sizeof(custom_sins[0]); i++)
+    {
+        int id = mod_find_joker_id_by_info(custom_sins[i]);
+        if (id != UNDEFINED)
+        {
+            mod_destroy_owned_jokers_by_id(id, excluded);
+        }
+    }
+}
+
+static void ck_on_run_reset(const ModInfo* mod)
+{
+    (void)mod;
+    s_acquired_sins_mask = 0;
+    mod_register_joker_acquired_hook(ck_on_any_joker_acquired);
+}
+
+MOD_DEFINE_PACK_EX(
+    clanker,
+    "clanker",
+    "Clanker Edition",
+    "Bin",
+    "1.0",
+    "14 custom non-vanilla Clanker Jokers",
+    true,
+    GBALATRO_GAME_VERSION,
+    NULL,
+    0,
+    ck_on_run_reset
+);
+
+/*******************************************************************************
+ * 1. Recursion (Uncommon, $4) — Wrap-around Straights (e.g. Q-K-A-2-3)
+ ******************************************************************************/
+MOD_DECLARE_DESC(ck_recursion_desc)
+{
+    (void)joker;
+    return mod_print_desc(
+        TTE_YELLOW_TAG "Straights" TTE_BLACK_TAG " can\nwrap around\n(e.g. Q, K, A,\n2, 3)",
+        dest_rect
+    );
+}
+
+MOD_DECLARE_EFFECT(ck_recursion_effect)
+{
+    (void)joker;
+    (void)scored_card;
+    (void)joker_effect;
+
+    if (joker_event == JOKER_EVENT_ON_JOKER_ACQUIRED)
+    {
+        mod_add_wrap_straight_source(1);
+    }
+    else if (joker_event == JOKER_EVENT_ON_JOKER_REMOVED)
+    {
+        mod_add_wrap_straight_source(-1);
+    }
+
+    return JOKER_EFFECT_FLAG_NONE;
+}
+
+MOD_REGISTER_PACK_JOKER(
+    clanker,
+    ck_00_recursion,
+    "Recursion",
+    UNCOMMON_JOKER,
+    4,
+    ck_recursionTiles,
+    ck_recursionPal,
+    0,
+    ck_recursion_desc,
+    ck_recursion_effect
+);
+
+/*******************************************************************************
+ * 2. Last Dance (Rare, $12) — Hands -> 1, lost -> Discards; X5 Mult & X3 Chips
+ ******************************************************************************/
+MOD_DECLARE_DESC(ck_last_dance_desc)
+{
+    (void)joker;
+    return mod_print_desc(
+        TTE_BLACK_TAG "Set " TTE_BLUE_TAG "Hands" TTE_BLACK_TAG " to " TTE_BLUE_TAG
+                      "1" TTE_BLACK_TAG ",\nlost to " TTE_RED_TAG "Discards" TTE_BLACK_TAG
+                      "\n" TTE_RED_TAG "X5" TTE_BLACK_TAG " Mult and\n" TTE_BLUE_TAG
+                      "X3" TTE_BLACK_TAG " Chips",
+        dest_rect
+    );
+}
+
+MOD_DECLARE_EFFECT(ck_last_dance_effect)
+{
+    (void)scored_card;
+
+    if (joker_event == JOKER_EVENT_ON_BLIND_SELECTED)
+    {
+        if (mod_is_copy_joker(joker) || g_game_vars.hands <= 1)
+        {
+            return JOKER_EFFECT_FLAG_NONE;
+        }
+
+        int stolen_hands = g_game_vars.hands - 1;
+        g_game_vars.hands = 1;
+        g_game_vars.discards += stolen_hands;
+        display_hands();
+        display_discards();
+
+        JokerEffect* effect = mod_prepare_effect(joker_effect);
+        effect->message = "Last Dance!";
+        return JOKER_EFFECT_FLAG_MESSAGE;
+    }
+
+    if (joker_event == JOKER_EVENT_INDEPENDENT)
+    {
+        JokerEffect* effect = mod_prepare_effect(joker_effect);
+        effect->xmult = 5;
+        effect->chips = u32_protected_mult(g_game_vars.chips, 2);
+        return JOKER_EFFECT_FLAG_XMULT | JOKER_EFFECT_FLAG_CHIPS;
+    }
+
+    return JOKER_EFFECT_FLAG_NONE;
+}
+
+MOD_REGISTER_PACK_JOKER(
+    clanker,
+    ck_01_last_dance,
+    "Last Dance",
+    RARE_JOKER,
+    12,
+    ck_last_danceTiles,
+    ck_last_dancePal,
+    0,
+    ck_last_dance_desc,
+    ck_last_dance_effect
+);
+
+/*******************************************************************************
+ * 3. Joker Voorhees (Common, $4) — Intercepts Joker sales into permanent +Mult
+ ******************************************************************************/
+MOD_DECLARE_DESC(ck_joker_voorhees_desc)
+{
+    s32 mult = (joker != NULL && joker->persistent_state > 0) ? joker->persistent_state : 2;
+    char desc[256];
+    snprintf(
+        desc,
+        sizeof(desc),
+        TTE_BLACK_TAG "Selling Jokers\ngives " TTE_YELLOW_TAG "$0" TTE_BLACK_TAG
+                      ", adds\nvalue to " TTE_RED_TAG "Mult" TTE_BLACK_TAG "\n(Now " TTE_RED_TAG
+                      "+%ld" TTE_BLACK_TAG " Mult)",
+        (long)mult
+    );
+    return mod_print_desc(desc, dest_rect);
+}
+
+MOD_DECLARE_EFFECT(ck_joker_voorhees_effect)
+{
+    (void)scored_card;
+
+    if (joker_event == JOKER_EVENT_ON_JOKER_CREATED)
+    {
+        joker->persistent_state = 2;
+        return JOKER_EFFECT_FLAG_NONE;
+    }
+
+    if (joker_event == JOKER_EVENT_ON_OTHER_JOKER_SOLD)
+    {
+        if (mod_is_copy_joker(joker))
+        {
+            return JOKER_EFFECT_FLAG_NONE;
+        }
+
+        int sold_val = mod_get_last_sold_joker_value();
+        if (sold_val > 0)
+        {
+            joker->persistent_state += sold_val;
+        }
+        return JOKER_EFFECT_FLAG_INTERCEPT_SELL;
+    }
+
+    if (joker_event == JOKER_EVENT_INDEPENDENT && joker->persistent_state > 0)
+    {
+        JokerEffect* effect = mod_prepare_effect(joker_effect);
+        effect->mult = (u32)joker->persistent_state;
+        return JOKER_EFFECT_FLAG_MULT;
+    }
+
+    return JOKER_EFFECT_FLAG_NONE;
+}
+
+MOD_REGISTER_PACK_JOKER_EX(
+    clanker,
+    ck_02_joker_voorhees,
+    "Joker Voorhees",
+    COMMON_JOKER,
+    4,
+    true,
+    true,
+    ck_joker_voorheesTiles,
+    ck_joker_voorheesPal,
+    0,
+    ck_joker_voorhees_desc,
+    ck_joker_voorhees_effect
+);
+
+/*******************************************************************************
+ * 4. Overkill (Common, $5) — +$4 per 25% excess score above Blind req (no cap)
+ ******************************************************************************/
+MOD_DECLARE_DESC(ck_overkill_desc)
+{
+    (void)joker;
+    return mod_print_desc(
+        TTE_BLACK_TAG "Earn " TTE_YELLOW_TAG "$4" TTE_BLACK_TAG " per\n" TTE_YELLOW_TAG
+                      "25%" TTE_BLACK_TAG " excess\nscore above\nthe Blind req",
+        dest_rect
+    );
+}
+
+MOD_DECLARE_EFFECT(ck_overkill_effect)
+{
+    (void)joker;
+    (void)scored_card;
+    MOD_SCORE_ON_EVENT_ONLY(JOKER_EVENT_ON_ROUND_END, joker_event);
+
+    u32 req = mod_get_round_blind_requirement();
+    if (req < 4 || g_game_vars.score <= req)
+    {
+        return JOKER_EFFECT_FLAG_NONE;
+    }
+
+    u32 quarter_req = req / 4;
+    u32 chunks = (g_game_vars.score - req) / quarter_req;
+    if (chunks == 0)
+    {
+        return JOKER_EFFECT_FLAG_NONE;
+    }
+
+    // Guard against signed 32-bit overflow on absurd endless scores
+    if (chunks > 250000)
+    {
+        chunks = 250000;
+    }
+
+    JokerEffect* effect = mod_prepare_effect(joker_effect);
+    effect->money = (int)(chunks * 4);
+    return JOKER_EFFECT_FLAG_MONEY;
+}
+
+MOD_REGISTER_PACK_JOKER(
+    clanker,
+    ck_03_overkill,
+    "Overkill",
+    COMMON_JOKER,
+    5,
+    ck_overkillTiles,
+    ck_overkillPal,
+    0,
+    ck_overkill_desc,
+    ck_overkill_effect
+);
+
+/*******************************************************************************
+ * 5. Vainglorious (Uncommon, $9) — Sin #5 (Pride): Face cards X2 Mult if all face
+ ******************************************************************************/
+MOD_DECLARE_DESC(ck_vainglorious_desc)
+{
+    (void)joker;
+    return mod_print_desc(
+        TTE_YELLOW_TAG "Face" TTE_BLACK_TAG " cards give\n" TTE_RED_TAG "X2" TTE_BLACK_TAG
+                       " Mult when\nscored if all\nplayed are face",
+        dest_rect
+    );
+}
+
+MOD_DECLARE_EFFECT(ck_vainglorious_effect)
+{
+    (void)joker;
+    MOD_SCORE_ON_EVENT_ONLY_WITH_CARD(scored_card, JOKER_EVENT_ON_CARD_SCORED, joker_event);
+
+    CardObject** played = mod_get_played_array();
+    int played_size = get_played_size();
+    if (played == NULL || played_size <= 0)
+    {
+        return JOKER_EFFECT_FLAG_NONE;
+    }
+
+    for (int i = 0; i < played_size; i++)
+    {
+        if (played[i] == NULL || played[i]->card == NULL || !card_is_face(played[i]->card))
+        {
+            return JOKER_EFFECT_FLAG_NONE;
+        }
+    }
+
+    if (card_is_face(scored_card))
+    {
+        JokerEffect* effect = mod_prepare_effect(joker_effect);
+        effect->xmult = 2;
+        return JOKER_EFFECT_FLAG_XMULT;
+    }
+
+    return JOKER_EFFECT_FLAG_NONE;
+}
+
+MOD_REGISTER_PACK_JOKER(
+    clanker,
+    ck_04_vainglorious,
+    "Vainglorious",
+    UNCOMMON_JOKER,
+    9,
+    ck_vaingloriousTiles,
+    ck_vaingloriousPal,
+    0,
+    ck_vainglorious_desc,
+    ck_vainglorious_effect
+);
+
+/*******************************************************************************
+ * 6. Sloth (Uncommon, $7) — Sin #6: X4 Mult if played hand has exactly 1 card
+ ******************************************************************************/
+MOD_DECLARE_DESC(ck_sloth_desc)
+{
+    (void)joker;
+    return mod_print_desc(
+        TTE_RED_TAG "X4" TTE_BLACK_TAG " Mult if\nplayed hand\nhas exactly\n" TTE_YELLOW_TAG
+                    "1" TTE_BLACK_TAG " card",
+        dest_rect
+    );
+}
+
+MOD_DECLARE_EFFECT(ck_sloth_effect)
+{
+    (void)joker;
+    (void)scored_card;
+    MOD_SCORE_ON_EVENT_ONLY(JOKER_EVENT_INDEPENDENT, joker_event);
+
+    if (get_played_size() == 1)
+    {
+        JokerEffect* effect = mod_prepare_effect(joker_effect);
+        effect->xmult = 4;
+        return JOKER_EFFECT_FLAG_XMULT;
+    }
+
+    return JOKER_EFFECT_FLAG_NONE;
+}
+
+MOD_REGISTER_PACK_JOKER(
+    clanker,
+    ck_05_sloth,
+    "Sloth",
+    UNCOMMON_JOKER,
+    7,
+    ck_slothTiles,
+    ck_slothPal,
+    0,
+    ck_sloth_desc,
+    ck_sloth_effect
+);
+
+/*******************************************************************************
+ * 7. Envious (Common, $5) — Sin #7: Lowest played card becomes 2x highest value
+ ******************************************************************************/
+MOD_DECLARE_DESC(ck_envious_desc)
+{
+    (void)joker;
+    return mod_print_desc(
+        TTE_BLACK_TAG "Lowest played\ncard gains " TTE_BLUE_TAG "Chips" TTE_BLACK_TAG
+                      "\nto equal " TTE_YELLOW_TAG "2x" TTE_BLACK_TAG " the\nhighest card",
+        dest_rect
+    );
+}
+
+MOD_DECLARE_EFFECT(ck_envious_effect)
+{
+    (void)joker;
+    MOD_SCORE_ON_EVENT_ONLY_WITH_CARD(scored_card, JOKER_EVENT_ON_CARD_SCORED, joker_event);
+
+    CardObject** played = mod_get_played_array();
+    int played_size = get_played_size();
+    if (played == NULL || played_size <= 0)
+    {
+        return JOKER_EFFECT_FLAG_NONE;
+    }
+
+    u8 max_val = 0;
+    u8 min_val = 255;
+    for (int i = 0; i < played_size; i++)
+    {
+        if (played[i] != NULL && played[i]->card != NULL)
+        {
+            u8 val = card_get_value(played[i]->card);
+            if (val > max_val)
+            {
+                max_val = val;
+            }
+            if (val < min_val)
+            {
+                min_val = val;
+            }
+        }
+    }
+
+    if (card_get_value(scored_card) == min_val)
+    {
+        int bonus = ((int)max_val * 2) - (int)min_val;
+        if (bonus > 0)
+        {
+            JokerEffect* effect = mod_prepare_effect(joker_effect);
+            effect->chips = (u32)bonus;
+            return JOKER_EFFECT_FLAG_CHIPS;
+        }
+    }
+
+    return JOKER_EFFECT_FLAG_NONE;
+}
+
+MOD_REGISTER_PACK_JOKER(
+    clanker,
+    ck_06_envious,
+    "Envious",
+    COMMON_JOKER,
+    5,
+    ck_enviousTiles,
+    ck_enviousPal,
+    0,
+    ck_envious_desc,
+    ck_envious_effect
+);
+
+/*******************************************************************************
+ * 8-10. The Pentacle (Form 1 Dormant, Form 2 Awakened, Form 3 Final)
+ ******************************************************************************/
+static u32 ck_pentacle_score_absolved(
+    bool is_final_form,
+    Card* scored_card,
+    enum JokerEvent joker_event,
+    JokerEffect** joker_effect
+)
+{
+    u32 flags = JOKER_EFFECT_FLAG_NONE;
+    u32 added_mult = 0;
+    u32 added_chips = 0;
+    u32 total_xmult = 1;
+
+    if (joker_event == JOKER_EVENT_ON_CARD_SCORED && scored_card != NULL)
+    {
+        // Absolved Suit Sins (Greedy, Lusty, Wrathful, Gluttonous): +3 Mult each, any suit
+        for (int i = 0; i < 4; i++)
+        {
+            if (s_acquired_sins_mask & (1U << i))
+            {
+                added_mult += 3;
+            }
+        }
+
+        // Absolved Vainglorious: X2 Mult per face card regardless of other played cards
+        if ((s_acquired_sins_mask & (1U << 4)) && card_is_face(scored_card))
+        {
+            total_xmult *= 2;
+        }
+
+        // Absolved Envious: every scored card gains Chips up to 2x highest played value
+        if (s_acquired_sins_mask & (1U << 6))
+        {
+            CardObject** played = mod_get_played_array();
+            int played_size = get_played_size();
+            u8 max_val = 0;
+            for (int i = 0; i < played_size; i++)
+            {
+                if (played != NULL && played[i] != NULL && played[i]->card != NULL)
+                {
+                    u8 val = card_get_value(played[i]->card);
+                    if (val > max_val)
+                    {
+                        max_val = val;
+                    }
+                }
+            }
+            int target_val = (int)max_val * 2;
+            int base_val = (int)card_get_value(scored_card);
+            if (target_val > base_val)
+            {
+                added_chips += (u32)(target_val - base_val);
+            }
+        }
+    }
+
+    if (joker_event == JOKER_EVENT_INDEPENDENT)
+    {
+        // Absolved Sloth: X4 Mult regardless of card count
+        if (s_acquired_sins_mask & (1U << 5))
+        {
+            total_xmult *= 4;
+        }
+
+        // Final Form global X7 Mult
+        if (is_final_form)
+        {
+            total_xmult *= 7;
+        }
+    }
+
+    if (added_mult > 0 || added_chips > 0 || total_xmult > 1)
+    {
+        JokerEffect* effect = mod_prepare_effect(joker_effect);
+        effect->mult = added_mult;
+        effect->chips = added_chips;
+        if (total_xmult > 1)
+        {
+            effect->xmult = total_xmult;
+            flags |= JOKER_EFFECT_FLAG_XMULT;
+        }
+        if (added_mult > 0)
+        {
+            flags |= JOKER_EFFECT_FLAG_MULT;
+        }
+        if (added_chips > 0)
+        {
+            flags |= JOKER_EFFECT_FLAG_CHIPS;
+        }
+    }
+
+    return flags;
+}
+
+MOD_DECLARE_DESC(ck_pentacle_1_desc)
+{
+    (void)joker;
+    char desc[256];
+    snprintf(
+        desc,
+        sizeof(desc),
+        TTE_BLACK_TAG "Dormant vessel.\nEvolves at Blind\nwith " TTE_RED_TAG "4+" TTE_BLACK_TAG
+                      " Sins\n(Sins: " TTE_RED_TAG "%d" TTE_BLACK_TAG "/7)",
+        ck_count_acquired_sins()
+    );
+    return mod_print_desc(desc, dest_rect);
+}
+
+MOD_DECLARE_EFFECT(ck_pentacle_1_effect)
+{
+    (void)scored_card;
+    (void)joker_effect;
+
+    if (joker_event == JOKER_EVENT_ON_BLIND_SELECTED && !mod_is_copy_joker(joker))
+    {
+        ck_sync_owned_sins_and_unlock_pentacle();
+        if (ck_count_acquired_sins() >= 4)
+        {
+            int form2_id = mod_find_joker_id_by_info(&ck_08_pentacle_2_joker_info);
+            if (form2_id != UNDEFINED)
+            {
+                mod_ban_joker_in_shop(joker->id);
+                ck_devour_held_sins(joker);
+                mod_transform_joker(joker, form2_id);
+            }
+        }
+    }
+
+    return JOKER_EFFECT_FLAG_NONE;
+}
+
+MOD_REGISTER_PACK_JOKER_EX(
+    clanker,
+    ck_07_pentacle_1,
+    "The Pentacle",
+    RARE_JOKER,
+    7,
+    true,
+    false,
+    ck_pentacle_1Tiles,
+    ck_pentacle_1Pal,
+    0,
+    ck_pentacle_1_desc,
+    ck_pentacle_1_effect
+);
+
+MOD_DECLARE_DESC(ck_pentacle_2_desc)
+{
+    (void)joker;
+    char desc[256];
+    snprintf(
+        desc,
+        sizeof(desc),
+        TTE_BLACK_TAG "Grants Absolved\npowers of eaten\nSins. Evolves\nat " TTE_RED_TAG
+                      "7" TTE_BLACK_TAG " (" TTE_RED_TAG "%d" TTE_BLACK_TAG "/7)",
+        ck_count_acquired_sins()
+    );
+    return mod_print_desc(desc, dest_rect);
+}
+
+MOD_DECLARE_EFFECT(ck_pentacle_2_effect)
+{
+    if (joker_event == JOKER_EVENT_ON_BLIND_SELECTED && !mod_is_copy_joker(joker))
+    {
+        ck_sync_owned_sins_and_unlock_pentacle();
+        if (ck_count_acquired_sins() >= 7)
+        {
+            int form3_id = mod_find_joker_id_by_info(&ck_09_pentacle_3_joker_info);
+            if (form3_id != UNDEFINED)
+            {
+                ck_devour_held_sins(joker);
+                mod_transform_joker(joker, form3_id);
+            }
+        }
+        return JOKER_EFFECT_FLAG_NONE;
+    }
+
+    return ck_pentacle_score_absolved(false, scored_card, joker_event, joker_effect);
+}
+
+MOD_REGISTER_PACK_JOKER_EX(
+    clanker,
+    ck_08_pentacle_2,
+    "The Pentacle",
+    RARE_JOKER,
+    7,
+    true,
+    false,
+    ck_pentacle_2Tiles,
+    ck_pentacle_2Pal,
+    0,
+    ck_pentacle_2_desc,
+    ck_pentacle_2_effect
+);
+
+MOD_DECLARE_DESC(ck_pentacle_3_desc)
+{
+    (void)joker;
+    return mod_print_desc(
+        TTE_BLACK_TAG "All " TTE_RED_TAG "7" TTE_BLACK_TAG " Absolved\nSin powers,\n" TTE_RED_TAG
+                      "X7" TTE_BLACK_TAG " Mult, and\n" TTE_YELLOW_TAG "+$777" TTE_BLACK_TAG
+                      " round end",
+        dest_rect
+    );
+}
+
+MOD_DECLARE_EFFECT(ck_pentacle_3_effect)
+{
+    if (joker_event == JOKER_EVENT_ON_JOKER_ACQUIRED)
+    {
+        mod_add_dark_bg_source(1);
+        return JOKER_EFFECT_FLAG_NONE;
+    }
+
+    if (joker_event == JOKER_EVENT_ON_JOKER_REMOVED)
+    {
+        mod_add_dark_bg_source(-1);
+        return JOKER_EFFECT_FLAG_NONE;
+    }
+
+    if (joker_event == JOKER_EVENT_ON_ROUND_END)
+    {
+        JokerEffect* effect = mod_prepare_effect(joker_effect);
+        effect->money = 777;
+        return JOKER_EFFECT_FLAG_MONEY;
+    }
+
+    return ck_pentacle_score_absolved(true, scored_card, joker_event, joker_effect);
+}
+
+MOD_REGISTER_PACK_JOKER_EX(
+    clanker,
+    ck_09_pentacle_3,
+    "The Pentacle",
+    RARE_JOKER,
+    7,
+    false,
+    false,
+    ck_pentacle_3Tiles,
+    ck_pentacle_3Pal,
+    0,
+    ck_pentacle_3_desc,
+    ck_pentacle_3_effect
+);
+
+/*******************************************************************************
+ * 11. Jokkelganger (Uncommon, $5) — Promotes poker hand by 1 tier (up to 5 OAK)
+ ******************************************************************************/
+MOD_DECLARE_DESC(ck_jokkelganger_desc)
+{
+    (void)joker;
+    return mod_print_desc(
+        TTE_BLACK_TAG "Promotes hand\ntype by " TTE_YELLOW_TAG "1" TTE_BLACK_TAG
+                      " tier\n(up to " TTE_YELLOW_TAG "5 OAK" TTE_BLACK_TAG ")\nwhile held",
+        dest_rect
+    );
+}
+
+MOD_DECLARE_EFFECT(ck_jokkelganger_effect)
+{
+    (void)joker;
+    (void)scored_card;
+
+    if (joker_event == JOKER_EVENT_ON_JOKER_ACQUIRED)
+    {
+        mod_add_hand_promote_source(1);
+        if (game_get_state() == GAME_STATE_ROUND && hand_get_nb_selected_cards() > 0)
+        {
+            compute_hand_value_info();
+        }
+        return JOKER_EFFECT_FLAG_NONE;
+    }
+
+    if (joker_event == JOKER_EVENT_ON_JOKER_REMOVED)
+    {
+        mod_add_hand_promote_source(-1);
+        if (game_get_state() == GAME_STATE_ROUND && hand_get_nb_selected_cards() > 0)
+        {
+            compute_hand_value_info();
+        }
+        return JOKER_EFFECT_FLAG_NONE;
+    }
+
+    if (joker_event == JOKER_EVENT_ON_HAND_PLAYED && get_hand_type() != get_base_hand_type())
+    {
+        JokerEffect* effect = mod_prepare_effect(joker_effect);
+        effect->message = "Promoted!";
+        return JOKER_EFFECT_FLAG_MESSAGE;
+    }
+
+    return JOKER_EFFECT_FLAG_NONE;
+}
+
+MOD_REGISTER_PACK_JOKER(
+    clanker,
+    ck_10_jokkelganger,
+    "Jokkelganger",
+    UNCOMMON_JOKER,
+    5,
+    ck_jokkelgangerTiles,
+    ck_jokkelgangerPal,
+    0,
+    ck_jokkelganger_desc,
+    ck_jokkelganger_effect
+);
+
+/*******************************************************************************
+ * 12. Jonald (Uncommon, $5) — +20 Chips; pays $2 per left Joker (max 4) for X2 Chips
+ ******************************************************************************/
+MOD_DECLARE_DESC(ck_jonald_desc)
+{
+    (void)joker;
+    return mod_print_desc(
+        TTE_BLUE_TAG "+20" TTE_BLACK_TAG " Chips. Taxes\n" TTE_YELLOW_TAG "$2" TTE_BLACK_TAG
+                     " per Joker to\nleft (max 4) to\n" TTE_BLUE_TAG "X2" TTE_BLACK_TAG
+                     " total Chips",
+        dest_rect
+    );
+}
+
+MOD_DECLARE_EFFECT(ck_jonald_effect)
+{
+    (void)scored_card;
+    MOD_SCORE_ON_EVENT_ONLY(JOKER_EVENT_INDEPENDENT, joker_event);
+
+    int left_jokers = mod_get_joker_index(joker);
+    if (left_jokers < 0)
+    {
+        left_jokers = 0;
+    }
+    if (left_jokers > 4)
+    {
+        left_jokers = 4;
+    }
+
+    u32 chips = u32_protected_add(g_game_vars.chips, 20);
+    int taxed = 0;
+    for (int i = 0; i < left_jokers; i++)
+    {
+        if (g_game_vars.money >= 2)
+        {
+            g_game_vars.money -= 2;
+            chips = u32_protected_mult(chips, 2);
+            taxed++;
+        }
+    }
+
+    g_game_vars.chips = chips;
+
+    JokerEffect* effect = mod_prepare_effect(joker_effect);
+    effect->message = (taxed > 0) ? "Taxed!" : "+20";
+    return JOKER_EFFECT_FLAG_MESSAGE;
+}
+
+MOD_REGISTER_PACK_JOKER(
+    clanker,
+    ck_11_jonald,
+    "Jonald",
+    UNCOMMON_JOKER,
+    5,
+    ck_jonaldTiles,
+    ck_jonaldPal,
+    0,
+    ck_jonald_desc,
+    ck_jonald_effect
+);
+
+/*******************************************************************************
+ * 13. Service Ace (Uncommon, $8) — Solo played Ace: +1 Hand, $1 (1 in 10: $10)
+ ******************************************************************************/
+MOD_DECLARE_DESC(ck_service_ace_desc)
+{
+    (void)joker;
+    char desc[256];
+    snprintf(
+        desc,
+        sizeof(desc),
+        TTE_BLACK_TAG "Solo played " TTE_YELLOW_TAG "Ace" TTE_BLACK_TAG ":\n" TTE_BLUE_TAG
+                      "+1" TTE_BLACK_TAG " Hand and " TTE_YELLOW_TAG "$1" TTE_BLACK_TAG
+                      "\n(" TTE_GREEN_TAG "%lu in 10" TTE_BLACK_TAG " for\n" TTE_YELLOW_TAG
+                      "$10" TTE_BLACK_TAG " instead)",
+        (unsigned long)mod_get_probability_numerator(1)
+    );
+    return mod_print_desc(desc, dest_rect);
+}
+
+MOD_DECLARE_EFFECT(ck_service_ace_effect)
+{
+    (void)joker;
+    MOD_SCORE_ON_EVENT_ONLY_WITH_CARD(scored_card, JOKER_EVENT_ON_CARD_SCORED, joker_event);
+
+    if (get_played_size() == 1 && scored_card->rank == ACE)
+    {
+        g_game_vars.hands++;
+        display_hands();
+
+        JokerEffect* effect = mod_prepare_effect(joker_effect);
+        effect->money = mod_roll_probability(1, 10, RNG_SEQ_MOD_JOKERS) ? 10 : 1;
+        return JOKER_EFFECT_FLAG_MONEY;
+    }
+
+    return JOKER_EFFECT_FLAG_NONE;
+}
+
+MOD_REGISTER_PACK_JOKER_EX(
+    clanker,
+    ck_12_service_ace,
+    "Service Ace",
+    UNCOMMON_JOKER,
+    8,
+    true,
+    true,
+    ck_service_aceTiles,
+    ck_service_acePal,
+    0,
+    ck_service_ace_desc,
+    ck_service_ace_effect
+);
+
+/*******************************************************************************
+ * 14. Prosopagnosia (Uncommon, $6) — Face cards also count as numbered (2-10)
+ ******************************************************************************/
+MOD_DECLARE_DESC(ck_prosopagnosia_desc)
+{
+    (void)joker;
+    return mod_print_desc(
+        TTE_YELLOW_TAG "Face" TTE_BLACK_TAG " cards also\ncount as all\nnumbered cards\n(2 to 10)",
+        dest_rect
+    );
+}
+
+MOD_DECLARE_EFFECT(ck_prosopagnosia_effect)
+{
+    (void)joker;
+    (void)scored_card;
+    (void)joker_effect;
+
+    if (joker_event == JOKER_EVENT_ON_JOKER_ACQUIRED)
+    {
+        mod_add_face_as_number_source(1);
+    }
+    else if (joker_event == JOKER_EVENT_ON_JOKER_REMOVED)
+    {
+        mod_add_face_as_number_source(-1);
+    }
+
+    return JOKER_EFFECT_FLAG_NONE;
+}
+
+MOD_REGISTER_PACK_JOKER(
+    clanker,
+    ck_13_prosopagnosia,
+    "Prosopagnosia",
+    UNCOMMON_JOKER,
+    6,
+    ck_prosopagnosiaTiles,
+    ck_prosopagnosiaPal,
+    0,
+    ck_prosopagnosia_desc,
+    ck_prosopagnosia_effect
+);

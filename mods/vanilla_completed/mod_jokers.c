@@ -823,7 +823,7 @@ MOD_DECLARE_EFFECT(vc_wee_joker_effect)
 {
     if (joker_event == JOKER_EVENT_ON_CARD_SCORED && scored_card != NULL)
     {
-        if (!mod_is_copy_joker(joker) && scored_card->rank == TWO)
+        if (!mod_is_copy_joker(joker) && mod_card_matches_rank(scored_card, TWO))
         {
             joker->persistent_state += 8;
             JokerEffect* effect = mod_prepare_effect(joker_effect);
@@ -1569,105 +1569,6 @@ MOD_DECLARE_DESC(vc_cloud_9_desc)
         TTE_BLACK_TAG
         "Earn " TTE_YELLOW_TAG "$1" TTE_BLACK_TAG " for each " TTE_YELLOW_TAG "9" TTE_BLACK_TAG
         " in your full deck at end of round\n(Currently " TTE_YELLOW_TAG "$%d" TTE_BLACK_TAG ")",
-        nines
-    );
-    return mod_print_desc(desc, dest_rect);
-}
-
-MOD_DECLARE_EFFECT(vc_cloud_9_effect)
-{
-    (void)joker;
-    (void)scored_card;
-    MOD_SCORE_ON_EVENT_ONLY(JOKER_EVENT_ON_ROUND_END, joker_event);
-
-    int nines = mod_count_full_deck_rank(NINE);
-    if (nines > 0)
-    {
-        JokerEffect* effect = mod_prepare_effect(joker_effect);
-        effect->money = nines;
-        return JOKER_EFFECT_FLAG_MONEY;
-    }
-
-    return JOKER_EFFECT_FLAG_NONE;
-}
-
-MOD_REGISTER_PACK_JOKER(
-    vanilla_completed,
-    vc_26_cloud_9,
-    "Cloud 9",
-    UNCOMMON_JOKER,
-    7,
-    vc_cloud_9Tiles,
-    vc_cloud_9Pal,
-    0,
-    vc_cloud_9_desc,
-    vc_cloud_9_effect
-);
-
-/*******************************************************************************
- * 28. Mr. Bones (Uncommon, $5) — Prevents Death if score >= 25% of blind req;
- *     self destructs
- ******************************************************************************/
-MOD_DECLARE_DESC(vc_mr_bones_desc)
-{
-    (void)joker;
-    return mod_print_desc(
-        TTE_BLACK_TAG "Prevents Death if chips scored are at least " TTE_YELLOW_TAG
-                      "25%" TTE_BLACK_TAG " of required chips\n" TTE_RED_TAG "self destructs",
-        dest_rect
-    );
-}
-
-MOD_DECLARE_EFFECT(vc_mr_bones_effect)
-{
-    (void)scored_card;
-    MOD_SCORE_ON_EVENT_ONLY(JOKER_EVENT_ON_DEATH_PREVENT, joker_event);
-
-    if (mod_is_copy_joker(joker))
-    {
-        return JOKER_EFFECT_FLAG_NONE;
-    }
-
-    u32 blind_req = blind_get_requirement(g_game_vars.current_blind, g_game_vars.ante);
-    if ((u64)g_game_vars.score * 4ULL >= (u64)blind_req)
-    {
-        JokerEffect* effect = mod_prepare_effect(joker_effect);
-        effect->expire = true;
-        effect->message = "Saved!";
-        return JOKER_EFFECT_FLAG_PREVENT_DEATH | JOKER_EFFECT_FLAG_EXPIRE |
-               JOKER_EFFECT_FLAG_MESSAGE;
-    }
-
-    return JOKER_EFFECT_FLAG_NONE;
-}
-
-MOD_REGISTER_PACK_JOKER(
-    vanilla_completed,
-    vc_27_mr_bones,
-    "Mr. Bones",
-    UNCOMMON_JOKER,
-    5,
-    vc_mr_bonesTiles,
-    vc_mr_bonesPal,
-    0,
-    vc_mr_bones_desc,
-    vc_mr_bones_effect
-);
-
-/*******************************************************************************
- * 27. Cloud 9 (Uncommon, $7) — Earn $1 for each 9 in full deck at end of round
- ******************************************************************************/
-MOD_DECLARE_DESC(vc_cloud_9_desc)
-{
-    (void)joker;
-    char desc[256];
-    int nines = mod_count_full_deck_rank(NINE);
-    snprintf(
-        desc,
-        sizeof(desc),
-        TTE_BLACK_TAG "Earn " TTE_YELLOW_TAG "$1" TTE_BLACK_TAG " for each " TTE_YELLOW_TAG
-                      "9" TTE_BLACK_TAG " in your full deck at end of round\n(Currently "
-                      TTE_YELLOW_TAG "$%d" TTE_BLACK_TAG ")",
         nines
     );
     return mod_print_desc(desc, dest_rect);

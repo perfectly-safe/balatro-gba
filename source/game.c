@@ -145,6 +145,20 @@ static int s_debt_limit = 0;
 
 static int s_probability_doubler_count = 0;
 
+static int s_wrap_straight_count = 0;
+
+static int s_hand_promote_count = 0;
+
+static int s_face_as_number_count = 0;
+
+static int s_dark_bg_count = 0;
+
+static int s_last_sold_joker_value = 0;
+
+#define MAX_JOKER_ACQUIRED_HOOKS 4
+static GameJokerAcquiredHook s_joker_acquired_hooks[MAX_JOKER_ACQUIRED_HOOKS] = {NULL};
+static int s_joker_acquired_hook_count = 0;
+
 void deck_push(Card* card)
 {
     if (s_deck_top >= MAX_DECK_SIZE - 1)
@@ -188,6 +202,12 @@ void game_init()
     s_smeared_suits_count = 0;
     s_debt_limit = 0;
     s_probability_doubler_count = 0;
+    s_wrap_straight_count = 0;
+    s_hand_promote_count = 0;
+    s_face_as_number_count = 0;
+    s_dark_bg_count = 0;
+    s_last_sold_joker_value = 0;
+    s_joker_acquired_hook_count = 0;
     joker_reset_allow_duplicates_sources();
     round_reset_hand_counts();
 
@@ -621,6 +641,254 @@ int game_count_full_deck_rank(u8 rank)
     return count;
 }
 
+void game_add_wrap_straight_source(int delta)
+{
+    s_wrap_straight_count += delta;
+    if (s_wrap_straight_count < 0)
+    {
+        s_wrap_straight_count = 0;
+    }
+}
+
+bool game_is_wrap_straight_active(void)
+{
+    return s_wrap_straight_count > 0;
+}
+
+void game_add_hand_promote_source(int delta)
+{
+    s_hand_promote_count += delta;
+    if (s_hand_promote_count < 0)
+    {
+        s_hand_promote_count = 0;
+    }
+}
+
+int game_get_hand_promote_steps(void)
+{
+    return s_hand_promote_count;
+}
+
+void game_add_face_as_number_source(int delta)
+{
+    s_face_as_number_count += delta;
+    if (s_face_as_number_count < 0)
+    {
+        s_face_as_number_count = 0;
+    }
+}
+
+bool game_is_face_as_number_active(void)
+{
+    return s_face_as_number_count > 0;
+}
+
+bool card_matches_rank(Card* card, u8 target_rank)
+{
+    if (card == NULL)
+    {
+        return false;
+    }
+    if (card->rank == target_rank)
+    {
+        return true;
+    }
+    if (s_face_as_number_count > 0 && card_is_face(card) && target_rank >= TWO &&
+        target_rank <= TEN)
+    {
+        return true;
+    }
+    return false;
+}
+
+bool card_is_odd_rank(Card* card)
+{
+    if (card == NULL)
+    {
+        return false;
+    }
+    if (s_face_as_number_count > 0 && card_is_face(card))
+    {
+        return true;
+    }
+    return (card_get_value(card) % 2) == 1;
+}
+
+bool card_is_even_rank(Card* card)
+{
+    if (card == NULL)
+    {
+        return false;
+    }
+    if (s_face_as_number_count > 0 && card_is_face(card))
+    {
+        return true;
+    }
+    if (card->rank == JACK || card->rank == QUEEN || card->rank == KING)
+    {
+        return false;
+    }
+    return (card_get_value(card) % 2) == 0;
+}
+
+void game_add_dark_bg_source(int delta)
+{
+    bool was_dark = (s_dark_bg_count > 0);
+    s_dark_bg_count += delta;
+    if (s_dark_bg_count < 0)
+    {
+        s_dark_bg_count = 0;
+    }
+    bool is_dark = (s_dark_bg_count > 0);
+
+    enum GameState state = game_get_state();
+    bool in_run_bg =
+        (state == GAME_STATE_ROUND || state == GAME_STATE_SHOP || state == GAME_STATE_ROUND_END ||
+         state == GAME_STATE_BLIND_SELECT);
+    if (in_run_bg && is_dark != was_dark)
+    {
+        if (is_dark)
+        {
+            affine_background_set_color(RGB15(2, 2, 2));
+        }
+        else
+        {
+            affine_background_load_palette(affine_background_gfxPal);
+        }
+        if (state == GAME_STATE_ROUND)
+        {
+            round_refresh_blind_bg_colors();
+        }
+    }
+}
+
+bool game_is_dark_bg_active(void)
+{
+    return s_dark_bg_count > 0;
+}
+
+void game_set_last_sold_joker_value(int value)
+{
+    s_last_sold_joker_value = value;
+}
+
+int game_get_last_sold_joker_value(void)
+{
+    return s_last_sold_joker_value;
+}
+
+int game_get_joker_index(const Joker* joker)
+{
+    if (joker == NULL)
+    {
+        return UNDEFINED;
+    }
+
+    List* jokers = &s_owned_jokers_container.contents_list;
+    int count = list_get_len(jokers);
+    for (int i = 0; i < count; i++)
+    {
+        JokerObject* obj = (JokerObject*)list_get_at_idx(jokers, i);
+        if (obj != NULL && obj->joker == joker)
+        {
+            return i;
+        }
+    }
+    return UNDEFINED;
+}
+
+bool game_transform_joker(Joker* self, int new_joker_id)
+{
+    if (self == NULL || new_joker_id < 0 || new_joker_id >= (int)get_joker_registry_size())
+    {
+        return false;
+    }
+
+    List* jokers = &s_owned_jokers_container.contents_list;
+    int idx = game_get_joker_index(self);
+    if (idx == UNDEFINED)
+    {
+        return false;
+    }
+
+    JokerObject* old_obj = (JokerObject*)list_get_at_idx(jokers, idx);
+    if (old_obj == NULL)
+    {
+        return false;
+    }
+
+    Joker* replacement = joker_new((u8)new_joker_id);
+    if (replacement == NULL)
+    {
+        return false;
+    }
+
+    JokerObject* new_obj = joker_object_new(replacement);
+    if (new_obj == NULL)
+    {
+        joker_destroy(&replacement);
+        return false;
+    }
+
+    new_obj->is_owned = true;
+    new_obj->x = old_obj->x;
+    new_obj->y = int2fx(0);
+
+    sprite_object_erase_text_under((SpriteObject*)old_obj);
+    remove_owned_joker(idx);
+    joker_object_destroy(&old_obj);
+
+    joker_object_add_to_owned((Item*)new_obj);
+    joker_set_rollable(new_joker_id, false);
+    return true;
+}
+
+int game_destroy_owned_jokers_by_id(int target_joker_id, const Joker* excluded)
+{
+    List* jokers = &s_owned_jokers_container.contents_list;
+    int destroyed = 0;
+
+    for (int i = list_get_len(jokers) - 1; i >= 0; i--)
+    {
+        JokerObject* obj = (JokerObject*)list_get_at_idx(jokers, i);
+        if (obj != NULL && obj->joker != NULL && obj->joker != excluded &&
+            obj->joker->id == target_joker_id)
+        {
+            sprite_object_erase_text_under((SpriteObject*)obj);
+            remove_owned_joker(i);
+            joker_object_destroy(&obj);
+            destroyed++;
+        }
+    }
+
+    if (destroyed > 0)
+    {
+        sprite_object_list_sort_layers(jokers, false);
+    }
+    return destroyed;
+}
+
+void game_register_joker_acquired_hook(GameJokerAcquiredHook hook)
+{
+    if (hook == NULL)
+    {
+        return;
+    }
+
+    for (int i = 0; i < s_joker_acquired_hook_count; i++)
+    {
+        if (s_joker_acquired_hooks[i] == hook)
+        {
+            return;
+        }
+    }
+
+    if (s_joker_acquired_hook_count < MAX_JOKER_ACQUIRED_HOOKS)
+    {
+        s_joker_acquired_hooks[s_joker_acquired_hook_count++] = hook;
+    }
+}
+
 bool game_duplicate_random_other_joker(const Joker* excluded, enum RngSequence rng_seq)
 {
     List* jokers = &s_owned_jokers_container.contents_list;
@@ -694,6 +962,15 @@ void add_joker(JokerObject* joker_object)
 
     JokerEffect* effect = NULL;
     joker_get_score_effect(joker_object->joker, NULL, JOKER_EVENT_ON_JOKER_ACQUIRED, &effect);
+
+    int acquired_id = joker_object->joker->id;
+    for (int i = 0; i < s_joker_acquired_hook_count; i++)
+    {
+        if (s_joker_acquired_hooks[i] != NULL)
+        {
+            s_joker_acquired_hooks[i](acquired_id);
+        }
+    }
 }
 
 void remove_owned_joker(int owned_joker_idx)

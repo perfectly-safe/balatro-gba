@@ -50,34 +50,37 @@ enum JokerEvent
     JOKER_EVENT_ON_CARD_HELD_END,   // Triggers after a held card finishes scoring (e.g. Mime)
     JOKER_EVENT_INDEPENDENT, // Joker will trigger normally, when Jokers are scored (e.g. base
                              // Joker)
-    JOKER_EVENT_ON_HAND_SCORED_END, // Triggers when entire hand has finished scoring (e.g. food
-                                    // Jokers)
-    JOKER_EVENT_ON_HAND_DISCARDED,  // Triggers once when discarding a hand (e.g. Green Joker)
-    JOKER_EVENT_ON_CARD_DISCARDED,  // Triggers for each discarded card (e.g. Hit the Road)
-    JOKER_EVENT_ON_ROUND_END,       // Triggers at the end of the round (e.g. Rocket, Golden Joker)
-    JOKER_EVENT_ON_BLIND_SELECTED,  // Triggers when selecting a blind (e.g. Dagger, Burglar,
-                                    // Madness)
-    JOKER_EVENT_ON_SHOP_REROLL,     // Triggers when rerolling the shop (e.g. Flash Card)
-    JOKER_EVENT_ON_JOKER_ACQUIRED,  // Triggers on this Joker when added to owned Jokers
-    JOKER_EVENT_ON_JOKER_REMOVED,   // Triggers on this Joker when removed from owned Jokers
-    JOKER_EVENT_ON_JOKER_SOLD,      // Triggers on this Joker after it is sold (e.g. Invisible)
-    JOKER_EVENT_ON_DEATH_PREVENT,   // Triggers when out of hands and below blind requirement (e.g.
-                                    // Mr. Bones)
+    JOKER_EVENT_ON_HAND_SCORED_END,  // Triggers when entire hand has finished scoring (e.g. food
+                                     // Jokers)
+    JOKER_EVENT_ON_HAND_DISCARDED,   // Triggers once when discarding a hand (e.g. Green Joker)
+    JOKER_EVENT_ON_CARD_DISCARDED,   // Triggers for each discarded card (e.g. Hit the Road)
+    JOKER_EVENT_ON_ROUND_END,        // Triggers at the end of the round (e.g. Rocket, Golden Joker)
+    JOKER_EVENT_ON_BLIND_SELECTED,   // Triggers when selecting a blind (e.g. Dagger, Burglar,
+                                     // Madness)
+    JOKER_EVENT_ON_SHOP_REROLL,      // Triggers when rerolling the shop (e.g. Flash Card)
+    JOKER_EVENT_ON_JOKER_ACQUIRED,   // Triggers on this Joker when added to owned Jokers
+    JOKER_EVENT_ON_JOKER_REMOVED,    // Triggers on this Joker when removed from owned Jokers
+    JOKER_EVENT_ON_JOKER_SOLD,       // Triggers on this Joker after it is sold (e.g. Invisible)
+    JOKER_EVENT_ON_OTHER_JOKER_SOLD, // Triggers on remaining owned Jokers when another Joker is
+                                     // sold (e.g. Joker Voorhees)
+    JOKER_EVENT_ON_DEATH_PREVENT,    // Triggers when out of hands and below blind requirement (e.g.
+                                     // Mr. Bones)
 };
 
 // These are flags that can be combined into a single u32 and returned by
 // JokerEffect functions to indicate which fields of the output JokerEffect are valid
 
-#define JOKER_EFFECT_FLAG_NONE          0
-#define JOKER_EFFECT_FLAG_CHIPS         (1 << 0)
-#define JOKER_EFFECT_FLAG_MULT          (1 << 1)
-#define JOKER_EFFECT_FLAG_XMULT         (1 << 2)
-#define JOKER_EFFECT_FLAG_MONEY         (1 << 3)
-#define JOKER_EFFECT_FLAG_RETRIGGER     (1 << 4)
-#define JOKER_EFFECT_FLAG_EXPIRE        (1 << 5)
-#define JOKER_EFFECT_FLAG_MESSAGE       (1 << 6)
-#define JOKER_EFFECT_FLAG_XMULT_TENTHS  (1 << 7)
-#define JOKER_EFFECT_FLAG_PREVENT_DEATH (1 << 8)
+#define JOKER_EFFECT_FLAG_NONE           0
+#define JOKER_EFFECT_FLAG_CHIPS          (1 << 0)
+#define JOKER_EFFECT_FLAG_MULT           (1 << 1)
+#define JOKER_EFFECT_FLAG_XMULT          (1 << 2)
+#define JOKER_EFFECT_FLAG_MONEY          (1 << 3)
+#define JOKER_EFFECT_FLAG_RETRIGGER      (1 << 4)
+#define JOKER_EFFECT_FLAG_EXPIRE         (1 << 5)
+#define JOKER_EFFECT_FLAG_MESSAGE        (1 << 6)
+#define JOKER_EFFECT_FLAG_XMULT_TENTHS   (1 << 7)
+#define JOKER_EFFECT_FLAG_PREVENT_DEATH  (1 << 8)
+#define JOKER_EFFECT_FLAG_INTERCEPT_SELL (1 << 9)
 
 // Jokers in the game
 #define BASIC_JOKER_ID        0 // AKA "Joker" or "Jimbo"

@@ -246,6 +246,12 @@ bool item_is_owned(Item* item);
 void item_sell(Item* item);
 
 /**
+ * @brief Performs the item sell transaction, optionally suppressing the cash payout
+ *        (when another owned Joker intercepts the sell value).
+ */
+void item_sell_ex(Item* item, bool award_money);
+
+/**
  * @brief Prints the buy price under the item
  * Relies on the fact item is a SpriteObject
  *

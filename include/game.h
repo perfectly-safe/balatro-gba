@@ -119,6 +119,24 @@ void game_add_probability_doubler_source(int delta);
 u32 game_get_probability_numerator(u32 base_num);
 bool game_roll_probability(u32 base_num, u32 denom, enum RngSequence rng_seq);
 int game_count_full_deck_rank(u8 rank);
+void game_add_wrap_straight_source(int delta);
+bool game_is_wrap_straight_active(void);
+void game_add_hand_promote_source(int delta);
+int game_get_hand_promote_steps(void);
+void game_add_face_as_number_source(int delta);
+bool game_is_face_as_number_active(void);
+bool card_matches_rank(Card* card, u8 target_rank);
+bool card_is_odd_rank(Card* card);
+bool card_is_even_rank(Card* card);
+void game_add_dark_bg_source(int delta);
+bool game_is_dark_bg_active(void);
+void game_set_last_sold_joker_value(int value);
+int game_get_last_sold_joker_value(void);
+int game_get_joker_index(const Joker* joker);
+bool game_transform_joker(Joker* self, int new_joker_id);
+int game_destroy_owned_jokers_by_id(int target_joker_id, const Joker* excluded);
+typedef void (*GameJokerAcquiredHook)(int joker_id);
+void game_register_joker_acquired_hook(GameJokerAcquiredHook hook);
 
 void game_start(void);
 

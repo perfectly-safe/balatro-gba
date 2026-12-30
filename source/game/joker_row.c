@@ -87,7 +87,35 @@ static inline void sell_joker(int joker_idx)
 
     Item* joker_object = (Item*)list_get_at_idx(owned_jokers_list, joker_idx);
     Joker* sold_joker = ((JokerObject*)joker_object)->joker;
-    item_sell(joker_object);
+    int sell_price = item_get_sell_price(joker_object);
+    bool sell_intercepted = false;
+
+    if (sold_joker != NULL && sell_price != UNDEFINED)
+    {
+        game_set_last_sold_joker_value(sell_price);
+        ListItr other_itr = list_itr_create(owned_jokers_list);
+        JokerObject* other_obj;
+        while ((other_obj = list_itr_next(&other_itr)))
+        {
+            if (other_obj->joker != NULL && other_obj->joker != sold_joker)
+            {
+                JokerEffect* other_effect = NULL;
+                u32 flags = joker_get_score_effect(
+                    other_obj->joker,
+                    NULL,
+                    JOKER_EVENT_ON_OTHER_JOKER_SOLD,
+                    &other_effect
+                );
+                if (flags & JOKER_EFFECT_FLAG_INTERCEPT_SELL)
+                {
+                    sell_intercepted = true;
+                    joker_object_shake(other_obj, UNDEFINED);
+                }
+            }
+        }
+    }
+
+    item_sell_ex(joker_object, !sell_intercepted);
 
     sprite_object_list_sort_layers(owned_jokers_list, false);
 
