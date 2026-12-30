@@ -21,8 +21,8 @@ mods/
     ├── Makefile                     # Copy nguyên từ mods/vanilla_completed/Makefile
     ├── mod_jokers.c                 # Khai báo modpack + code các lá Joker (có thể chia nhiều file .c)
     ├── graphics/                    # Ảnh pixel art .png và file cấu hình .grit đi kèm
-    │   ├── <prefix>_sheet1.png      # 32x32 (1 lá) hoặc 64x32 (2 lá ghép ngang), tối đa 16 màu
-    │   └── <prefix>_sheet1.grit     # Nội dung: -gB4 -Mw4 -Mh4 -m! -pn16
+    │   ├── <prefix>_<ten_la>.png    # Chuẩn 32x32 (1 lá / file, tối đa 16 màu)
+    │   └── <prefix>_<ten_la>.grit   # Nội dung: -gB4 -Mw4 -Mh4 -m! -pn16
     │
     │   # 2 thư mục dưới đây tự sinh khi build (đã nằm trong .gitignore)
     ├── build/                       # File .h, .s, .o tạm do grit & gcc sinh ra
@@ -30,7 +30,7 @@ mods/
         └── libmod_<ten_mod>.a       # Thư viện tĩnh của mod (có thể chia sẻ bản đã build)
 ```
 
-> **Quy tắc đặt tên file ảnh:** Luôn thêm prefix riêng cho mod (ví dụ `vc_joker_gfx26.png`, `clown_bozo.png`). `grit` tạo tên symbol C theo tên file (`vc_joker_gfx26Tiles`, `vc_joker_gfx26Pal`), nên prefix riêng đảm bảo không bao giờ trùng symbol với repo gốc hay các mod khác.
+> **Quy tắc đặt tên file ảnh:** Khuyến nghị **1 lá Joker = 1 file `32×32` riêng** đặt theo `<prefix>_<ten_la>.png` (ví dụ `vc_gros_michel.png`, `clown_bozo.png`) — giống chuẩn mới của repo gốc. Prefix riêng đảm bảo tên symbol C do `grit` sinh (`vc_gros_michelTiles`, `vc_gros_michelPal`) không bao giờ trùng với repo gốc hay mod khác, đồng thời mỗi lá được dùng **trọn 15 màu độc lập**.
 
 ---
 
@@ -40,12 +40,12 @@ mods/
 Tạo thư mục `mods/my_mod/` và `mods/my_mod/graphics/`, sau đó copy nguyên file [vanilla_completed/Makefile](vanilla_completed/Makefile) vào `mods/my_mod/Makefile` (không cần sửa gì trong `Makefile`).
 
 ### Bước 2: Chuẩn bị sprite từ Aseprite
-1. Kích thước mỗi lá Joker là **`32×32` px**.
-   - 1 lá / file: canvas **`32×32`** (`sheet_idx = 0`).
-   - 2 lá / file (ghép ngang): canvas **`64×32`** (`sheet_idx = 0` bên trái, `sheet_idx = 1` bên phải).
+1. **Format khuyến nghị (1 lá = 1 file `32×32`):**
+   - Mỗi lá Joker nằm trong 1 file PNG `32×32` px riêng (`sheet_idx = 0`), dễ quản lý và dễ chỉnh sửa từng lá trong Aseprite.
+   - Hệ thống vẫn hỗ trợ spritesheet nhiều frame ghép ngang (`64×32`, `96×32` với `sheet_idx = 0, 1, ...`) cho trường hợp 1 lá Joker cần đổi hình động bằng `mod_joker_refresh_gfx()` (ví dụ đổi trạng thái thường ↔ biến hình).
 2. **Giới hạn màu GBA 4bpp:** mỗi file PNG dùng tối đa **16 màu** = 1 màu trong suốt (`alpha = 0`) + tối đa **15 màu vẽ**.
-   - Nếu 2 lá trên cùng sheet tốn hơn 15 màu, hãy tách mỗi lá ra 1 file `32×32` riêng — hệ thống palette bank tự quản lý độc lập theo từng file PNG.
-3. Tạo file `.grit` cùng tên với mỗi `.png` (ví dụ `my_joker.png` ↔ `my_joker.grit`) với đúng 1 dòng nội dung:
+   - Vì mỗi file PNG có 1 bảng màu riêng được quản lý động qua con trỏ ROM, tách 1 lá / file giúp mỗi Joker được toàn quyền dùng đủ 15 màu mà không phải chia sẻ với lá khác.
+3. Tạo file `.grit` cùng tên với mỗi `.png` (ví dụ `my_lucky_pair.png` ↔ `my_lucky_pair.grit`) với đúng 1 dòng nội dung:
    ```text
    -gB4 -Mw4 -Mh4 -m! -pn16
    ```

@@ -7,17 +7,27 @@
  * Build with: `make MODS=vanilla_completed` or `make MODS=all`
  */
 #include "mod_api.h"
-#include "vc_joker_gfx26.h"
-#include "vc_joker_gfx27.h"
-#include "vc_joker_gfx28.h"
-#include "vc_joker_gfx29.h"
-#include "vc_joker_gfx30.h"
-#include "vc_joker_gfx31.h"
-#include "vc_joker_gfx32.h"
-#include "vc_joker_gfx33.h"
-#include "vc_joker_gfx34.h"
-#include "vc_joker_gfx35.h"
-#include "vc_joker_gfx50.h"
+#include "vc_baron.h"
+#include "vc_burglar.h"
+#include "vc_card_sharp.h"
+#include "vc_cavendish.h"
+#include "vc_flash_card.h"
+#include "vc_golden_joker.h"
+#include "vc_green_joker.h"
+#include "vc_gros_michel.h"
+#include "vc_hit_the_road.h"
+#include "vc_invisible_joker.h"
+#include "vc_juggler.h"
+#include "vc_madness.h"
+#include "vc_mime.h"
+#include "vc_obelisk.h"
+#include "vc_runner.h"
+#include "vc_showman.h"
+#include "vc_smeared_joker.h"
+#include "vc_square_joker.h"
+#include "vc_supernova.h"
+#include "vc_swashbuckler.h"
+#include "vc_wee_joker.h"
 
 MOD_DEFINE_PACK(
     vanilla_completed,
@@ -106,8 +116,8 @@ MOD_REGISTER_PACK_JOKER(
     "Golden Joker",
     COMMON_JOKER,
     6,
-    vc_joker_gfx26Tiles,
-    vc_joker_gfx26Pal,
+    vc_golden_jokerTiles,
+    vc_golden_jokerPal,
     0,
     vc_golden_joker_desc,
     vc_golden_joker_effect
@@ -166,9 +176,9 @@ MOD_REGISTER_PACK_JOKER(
     "Gros Michel",
     COMMON_JOKER,
     5,
-    vc_joker_gfx26Tiles,
-    vc_joker_gfx26Pal,
-    1,
+    vc_gros_michelTiles,
+    vc_gros_michelPal,
+    0,
     vc_gros_michel_desc,
     vc_gros_michel_effect
 );
@@ -224,8 +234,8 @@ MOD_REGISTER_PACK_JOKER_EX(
     4,
     false,
     false,
-    vc_joker_gfx27Tiles,
-    vc_joker_gfx27Pal,
+    vc_cavendishTiles,
+    vc_cavendishPal,
     0,
     vc_cavendish_desc,
     vc_cavendish_effect
@@ -273,9 +283,9 @@ MOD_REGISTER_PACK_JOKER(
     "Supernova",
     COMMON_JOKER,
     5,
-    vc_joker_gfx27Tiles,
-    vc_joker_gfx27Pal,
-    1,
+    vc_supernovaTiles,
+    vc_supernovaPal,
+    0,
     vc_supernova_desc,
     vc_supernova_effect
 );
@@ -340,8 +350,8 @@ MOD_REGISTER_PACK_JOKER(
     "Green Joker",
     COMMON_JOKER,
     4,
-    vc_joker_gfx28Tiles,
-    vc_joker_gfx28Pal,
+    vc_green_jokerTiles,
+    vc_green_jokerPal,
     0,
     vc_green_joker_desc,
     vc_green_joker_effect
@@ -396,9 +406,9 @@ MOD_REGISTER_PACK_JOKER(
     "Square Joker",
     COMMON_JOKER,
     4,
-    vc_joker_gfx28Tiles,
-    vc_joker_gfx28Pal,
-    1,
+    vc_square_jokerTiles,
+    vc_square_jokerPal,
+    0,
     vc_square_joker_desc,
     vc_square_joker_effect
 );
@@ -441,8 +451,8 @@ MOD_REGISTER_PACK_JOKER(
     "Smeared Joker",
     UNCOMMON_JOKER,
     7,
-    vc_joker_gfx29Tiles,
-    vc_joker_gfx29Pal,
+    vc_smeared_jokerTiles,
+    vc_smeared_jokerPal,
     0,
     vc_smeared_joker_desc,
     vc_smeared_joker_effect
@@ -497,9 +507,9 @@ MOD_REGISTER_PACK_JOKER(
     "Flash Card",
     UNCOMMON_JOKER,
     5,
-    vc_joker_gfx29Tiles,
-    vc_joker_gfx29Pal,
-    1,
+    vc_flash_cardTiles,
+    vc_flash_cardPal,
+    0,
     vc_flash_card_desc,
     vc_flash_card_effect
 );
@@ -539,8 +549,8 @@ MOD_REGISTER_PACK_JOKER(
     "Card Sharp",
     UNCOMMON_JOKER,
     6,
-    vc_joker_gfx30Tiles,
-    vc_joker_gfx30Pal,
+    vc_card_sharpTiles,
+    vc_card_sharpPal,
     0,
     vc_card_sharp_desc,
     vc_card_sharp_effect
@@ -603,9 +613,9 @@ MOD_REGISTER_PACK_JOKER(
     "Hit the Road",
     RARE_JOKER,
     8,
-    vc_joker_gfx30Tiles,
-    vc_joker_gfx30Pal,
-    1,
+    vc_hit_the_roadTiles,
+    vc_hit_the_roadPal,
+    0,
     vc_hit_the_road_desc,
     vc_hit_the_road_effect
 );
@@ -656,8 +666,8 @@ MOD_REGISTER_PACK_JOKER(
     "Mime",
     UNCOMMON_JOKER,
     5,
-    vc_joker_gfx31Tiles,
-    vc_joker_gfx31Pal,
+    vc_mimeTiles,
+    vc_mimePal,
     0,
     vc_mime_desc,
     vc_mime_effect
@@ -697,16 +707,15 @@ MOD_REGISTER_PACK_JOKER(
     "Baron",
     RARE_JOKER,
     8,
-    vc_joker_gfx31Tiles,
-    vc_joker_gfx31Pal,
-    1,
+    vc_baronTiles,
+    vc_baronPal,
+    0,
     vc_baron_desc,
     vc_baron_effect
 );
 
 /*******************************************************************************
  * 13. Wee Joker (Rare, $8) — Gains +8 Chips when each played 2 is scored
- *     (Note: frame [0] of vc_joker_gfx32 is Shoot the Moon, already upstream #17)
  ******************************************************************************/
 MOD_DECLARE_DESC(vc_wee_joker_desc)
 {
@@ -752,9 +761,9 @@ MOD_REGISTER_PACK_JOKER(
     "Wee Joker",
     RARE_JOKER,
     8,
-    vc_joker_gfx32Tiles,
-    vc_joker_gfx32Pal,
-    1,
+    vc_wee_jokerTiles,
+    vc_wee_jokerPal,
+    0,
     vc_wee_joker_desc,
     vc_wee_joker_effect
 );
@@ -812,8 +821,8 @@ MOD_REGISTER_PACK_JOKER(
     "Invisible Joker",
     RARE_JOKER,
     8,
-    vc_joker_gfx33Tiles,
-    vc_joker_gfx33Pal,
+    vc_invisible_jokerTiles,
+    vc_invisible_jokerPal,
     0,
     vc_invisible_joker_desc,
     vc_invisible_joker_effect
@@ -868,9 +877,9 @@ MOD_REGISTER_PACK_JOKER(
     "Runner",
     COMMON_JOKER,
     5,
-    vc_joker_gfx33Tiles,
-    vc_joker_gfx33Pal,
-    1,
+    vc_runnerTiles,
+    vc_runnerPal,
+    0,
     vc_runner_desc,
     vc_runner_effect
 );
@@ -911,8 +920,8 @@ MOD_REGISTER_PACK_JOKER(
     "Burglar",
     UNCOMMON_JOKER,
     6,
-    vc_joker_gfx34Tiles,
-    vc_joker_gfx34Pal,
+    vc_burglarTiles,
+    vc_burglarPal,
     0,
     vc_burglar_desc,
     vc_burglar_effect
@@ -957,9 +966,9 @@ MOD_REGISTER_PACK_JOKER(
     "Swashbuckler",
     COMMON_JOKER,
     4,
-    vc_joker_gfx34Tiles,
-    vc_joker_gfx34Pal,
-    1,
+    vc_swashbucklerTiles,
+    vc_swashbucklerPal,
+    0,
     vc_swashbuckler_desc,
     vc_swashbuckler_effect
 );
@@ -997,8 +1006,8 @@ MOD_REGISTER_PACK_JOKER(
     "Juggler",
     COMMON_JOKER,
     4,
-    vc_joker_gfx35Tiles,
-    vc_joker_gfx35Pal,
+    vc_jugglerTiles,
+    vc_jugglerPal,
     0,
     vc_juggler_desc,
     vc_juggler_effect
@@ -1073,9 +1082,9 @@ MOD_REGISTER_PACK_JOKER(
     "Madness",
     UNCOMMON_JOKER,
     7,
-    vc_joker_gfx35Tiles,
-    vc_joker_gfx35Pal,
-    1,
+    vc_madnessTiles,
+    vc_madnessPal,
+    0,
     vc_madness_desc,
     vc_madness_effect
 );
@@ -1116,8 +1125,8 @@ MOD_REGISTER_PACK_JOKER(
     "Showman",
     UNCOMMON_JOKER,
     5,
-    vc_joker_gfx50Tiles,
-    vc_joker_gfx50Pal,
+    vc_showmanTiles,
+    vc_showmanPal,
     0,
     vc_showman_desc,
     vc_showman_effect
@@ -1198,9 +1207,9 @@ MOD_REGISTER_PACK_JOKER(
     "Obelisk",
     RARE_JOKER,
     8,
-    vc_joker_gfx50Tiles,
-    vc_joker_gfx50Pal,
-    1,
+    vc_obeliskTiles,
+    vc_obeliskPal,
+    0,
     vc_obelisk_desc,
     vc_obelisk_effect
 );
