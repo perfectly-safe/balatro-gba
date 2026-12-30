@@ -21,13 +21,15 @@
 //   - Memory is filled with 1s by default
 //     (at least in mgba, not sure about real HW)
 
-#define HEADER_ADDRESS  0x0
-#define OPTIONS_ADDRESS 0x10
-#define GAME_ADDRESS    0x30
+#define HEADER_ADDRESS     0x0
+#define OPTIONS_ADDRESS    0x10
+#define GAME_ADDRESS       0x30
+#define MOD_CONFIG_ADDRESS 0x400
 
-#define SAVE_SECTION_FLAG_NONE    0
-#define SAVE_SECTION_FLAG_OPTIONS (1 << 0)
-#define SAVE_SECTION_FLAG_GAME    (1 << 1)
+#define SAVE_SECTION_FLAG_NONE       0
+#define SAVE_SECTION_FLAG_OPTIONS    (1 << 0)
+#define SAVE_SECTION_FLAG_GAME       (1 << 1)
+#define SAVE_SECTION_FLAG_MOD_CONFIG (1 << 2)
 
 #define CHECK_MAGIC     0x4C414247 // Spells GBAL, used to determine if the save data is junk
 #define CHECK_HASH_SIZE 7
@@ -115,6 +117,19 @@ static const SaveOptions SaveOptions_default = {
     .mods_config_hash = 0
 };
 // clang-format on
+
+typedef struct SaveModConfig
+{
+    char tag_mod_cfg[SAVE_LABEL_SIZE];
+    u32 mods_config_hash;
+    s8 values[MAX_MOD_PACKS][MAX_MOD_CONFIG_OPTIONS];
+} SaveModConfig;
+
+static const SaveModConfig SaveModConfig_default = {
+    .tag_mod_cfg = "- MOD CONFIGS -",
+    .mods_config_hash = 0,
+    .values = {{0}}
+};
 
 /**
  * @brief JokerObjectSaveData will hold the minimal amount of data necessary to reconstruct a Joker.
@@ -318,6 +333,15 @@ void save_options(void)
 
     write_sram(OPTIONS_ADDRESS, (const u8*)&options, sizeof(options));
     set_save_header(SAVE_SECTION_FLAG_OPTIONS);
+
+    if (mod_get_count() > 0)
+    {
+        SaveModConfig mod_cfg = SaveModConfig_default;
+        mod_cfg.mods_config_hash = mod_get_config_hash();
+        mod_config_copy_all(mod_cfg.values);
+        write_sram(MOD_CONFIG_ADDRESS, (const u8*)&mod_cfg, sizeof(mod_cfg));
+        set_save_header(SAVE_SECTION_FLAG_MOD_CONFIG);
+    }
 }
 
 void load_options(void)
@@ -325,10 +349,11 @@ void load_options(void)
     SaveHeader header;
     SaveOptions options = SaveOptions_default;
     bool loaded_from_sram = false;
+    bool header_valid = get_save_header(&header);
 
     // If options data doesn't exist or is invalid, just don't read from
     // SRAM and apply the default values
-    if (get_save_header(&header) && (header.valid_sections & SAVE_SECTION_FLAG_OPTIONS))
+    if (header_valid && (header.valid_sections & SAVE_SECTION_FLAG_OPTIONS))
     {
         read_sram(OPTIONS_ADDRESS, (u8*)&options, sizeof(options));
         loaded_from_sram = true;
@@ -341,6 +366,19 @@ void load_options(void)
     set_volume(volume_module_step_to_val(g_game_vars.music_volume));
     set_cards_high_contrast(options.cards_high_contrast);
     set_cards_more_readable(options.cards_more_readable);
+
+    // Restore per-mod config options BEFORE rebuilding the active registry so run-reset
+    // hooks (such as Cavendish unlock config) observe saved values immediately.
+    mod_config_reset_all();
+    if (header_valid && (header.valid_sections & SAVE_SECTION_FLAG_MOD_CONFIG))
+    {
+        SaveModConfig mod_cfg = SaveModConfig_default;
+        read_sram(MOD_CONFIG_ADDRESS, (u8*)&mod_cfg, sizeof(mod_cfg));
+        if (mod_cfg.mods_config_hash == mod_get_config_hash())
+        {
+            mod_config_apply_all(mod_cfg.values);
+        }
+    }
 
     if (loaded_from_sram && options.mods_config_hash == mod_get_config_hash())
     {

@@ -667,6 +667,8 @@ void joker_reset_rollable_jokers(void)
             bitset_set_idx(&s_rollable_jokers_bitset, (int)i, true);
         }
     }
+
+    mod_notify_run_reset();
 }
 
 int joker_roll_id(enum JokerRarity joker_rarity, enum RngSequence key)

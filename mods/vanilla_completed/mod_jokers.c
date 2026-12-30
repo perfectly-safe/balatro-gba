@@ -29,18 +29,79 @@
 #include "vc_swashbuckler.h"
 #include "vc_wee_joker.h"
 
-MOD_DEFINE_PACK(
+// Forward-declare Cavendish JokerInfo so Gros Michel / config hook can unlock it
+static const JokerInfo vc_02_cavendish_joker_info;
+
+enum VanillaCompletedConfigIdx
+{
+    VC_CFG_BANANA_ODDS = 0,
+    VC_CFG_CAVENDISH_POOL,
+    VC_CFG_MADNESS_SAFE,
+    VC_CFG_COUNT
+};
+
+static const char* const VC_BANANA_ODDS_LABELS[] = {"1 in 6", "1 in 4", "1 in 8", "Never"};
+static const char* const VC_CAVENDISH_POOL_LABELS[] = {"Normal", "Unlocked"};
+
+static const ModConfigOption vc_config_options[VC_CFG_COUNT] = {
+    [VC_CFG_BANANA_ODDS] = MOD_CONFIG_OPTION_CHOICE(
+        "banana_odds",
+        "Banana Odds",
+        "Gros Michel extinct odds at round end",
+        0,
+        VC_BANANA_ODDS_LABELS
+    ),
+    [VC_CFG_CAVENDISH_POOL] = MOD_CONFIG_OPTION_CHOICE(
+        "cavendish_pool",
+        "Cavendish",
+        "Normal waits for extinct, Unlocked opens shop",
+        0,
+        VC_CAVENDISH_POOL_LABELS
+    ),
+    [VC_CFG_MADNESS_SAFE] = MOD_CONFIG_OPTION_BOOL(
+        "madness_safe",
+        "Madness Safe",
+        "Madness scales X0.5 without destroying Jokers",
+        false
+    ),
+};
+
+static void vc_on_run_reset(const ModInfo* mod)
+{
+    if (mod_get_cfg_int(mod, VC_CFG_CAVENDISH_POOL) == 1)
+    {
+        int cavendish_id = mod_find_joker_id_by_info(&vc_02_cavendish_joker_info);
+        if (cavendish_id != UNDEFINED)
+        {
+            mod_unlock_joker_in_shop(cavendish_id);
+        }
+    }
+}
+
+MOD_DEFINE_PACK_EX(
     vanilla_completed,
     "vanilla_completed",
     "Vanilla Completed",
     "Bin",
     "1.0",
     "21 vanilla Balatro Jokers with custom pixel art",
-    true
+    true,
+    GBALATRO_GAME_VERSION,
+    vc_config_options,
+    VC_CFG_COUNT,
+    vc_on_run_reset
 );
 
-// Forward-declare Cavendish JokerInfo so Gros Michel can unlock it on extinction
-static const JokerInfo vc_02_cavendish_joker_info;
+static u32 vc_get_gros_michel_denom(void)
+{
+    static const u32 DENOMS[] = {6, 4, 8, 0};
+    s8 choice = mod_get_cfg_int(MOD_PACK_REF(vanilla_completed), VC_CFG_BANANA_ODDS);
+    if (choice < 0 || choice >= (s8)(sizeof(DENOMS) / sizeof(DENOMS[0])))
+    {
+        return 6;
+    }
+    return DENOMS[choice];
+}
 
 static void format_xmult_tenths(char* buf, size_t buf_len, s32 tenths)
 {
@@ -129,11 +190,25 @@ MOD_REGISTER_PACK_JOKER(
 MOD_DECLARE_DESC(vc_gros_michel_desc)
 {
     (void)joker;
-    return mod_print_desc(
-        TTE_RED_TAG "+15 " TTE_BLACK_TAG "Mult\n" TTE_GREEN_TAG "1 in 6" TTE_BLACK_TAG
+    u32 denom = vc_get_gros_michel_denom();
+    if (denom == 0)
+    {
+        return mod_print_desc(
+            TTE_RED_TAG "+15 " TTE_BLACK_TAG "Mult\n" TTE_GREEN_TAG "Never" TTE_BLACK_TAG
+                        " destroyed at end of round",
+            dest_rect
+        );
+    }
+
+    char desc[160];
+    snprintf(
+        desc,
+        sizeof(desc),
+        TTE_RED_TAG "+15 " TTE_BLACK_TAG "Mult\n" TTE_GREEN_TAG "1 in %lu" TTE_BLACK_TAG
                     " chance destroyed at end of round",
-        dest_rect
+        (unsigned long)denom
     );
+    return mod_print_desc(desc, dest_rect);
 }
 
 MOD_DECLARE_EFFECT(vc_gros_michel_effect)
@@ -149,8 +224,9 @@ MOD_DECLARE_EFFECT(vc_gros_michel_effect)
 
     if (joker_event == JOKER_EVENT_ON_ROUND_END)
     {
+        u32 denom = vc_get_gros_michel_denom();
         JokerEffect* effect = mod_prepare_effect(joker_effect);
-        if (rng_get_u32(RNG_SEQ_MOD_JOKERS) % 6 == 0)
+        if (denom > 0 && rng_get_u32(RNG_SEQ_MOD_JOKERS) % denom == 0)
         {
             mod_ban_joker_in_shop(joker->id);
             int cavendish_id = mod_find_joker_id_by_info(&vc_02_cavendish_joker_info);
@@ -1057,7 +1133,10 @@ MOD_DECLARE_EFFECT(vc_madness_effect)
                 joker->persistent_state = 10;
             }
             joker->persistent_state += 5;
-            mod_destroy_random_other_joker(joker, RNG_SEQ_MOD_JOKERS);
+            if (!mod_get_cfg_bool(MOD_PACK_REF(vanilla_completed), VC_CFG_MADNESS_SAFE))
+            {
+                mod_destroy_random_other_joker(joker, RNG_SEQ_MOD_JOKERS);
+            }
 
             JokerEffect* effect = mod_prepare_effect(joker_effect);
             effect->message = "+X0.5";

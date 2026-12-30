@@ -5,7 +5,7 @@ Hệ thống Modding của GBAlatro dùng **Linker Section (`.jokers.*` & `.mods
 Điểm mạnh của kiến trúc này:
 - **Không cần sửa code engine gốc** để thêm Joker hay modpack mới.
 - **Tự cấp ID động & không bao giờ trùng bảng màu (palette):** các lá vanilla luôn giữ nguyên ID `0..52`; lá của nhiều mod khác nhau được linker ghép nối tiếp và cấp palette bank theo con trỏ ROM duy nhất.
-- **Bật/tắt trực tiếp trong game (Mods Window):** mỗi modpack đăng ký vào section `.mods.*` sẽ tự xuất hiện trong menu **MODS** (nút tím ở Main Menu), lưu cấu hình vào SRAM, và **tắt modpack sẽ trừ toàn bộ lá của pack đó khỏi ngân hàng 256 Joker hoạt động**.
+- **Bật/tắt & cấu hình trực tiếp trong game (Mods Window):** mỗi modpack đăng ký vào section `.mods.*` sẽ tự xuất hiện trong menu **MODS** (nút tím ở Main Menu), hiển thị phiên bản game hiện tại (`MODS v0.4.0`), hỗ trợ **Mod Config** từng pack (bấm `R`), cảnh báo không chặn khi lệch phiên bản game, lưu cấu hình vào SRAM, và **tắt modpack sẽ trừ toàn bộ lá của pack đó khỏi ngân hàng 256 Joker hoạt động**.
 - **An toàn Save/Load:** file save SRAM lưu kèm mã băm FNV-1a của tên Joker, nên thêm/bớt/đổi thứ tự mod không làm lệch lá đang giữ.
 
 ---
@@ -166,7 +166,11 @@ Font chữ của GBAlatro **không có** các ký tự sau (in ra sẽ bị bi�
 ### 4.1. Macro đăng ký
 | Macro | Công dụng |
 |---|---|
-| `MOD_DEFINE_PACK(sym, id, name, author, ver, desc, default_on)` | Định nghĩa modpack hiện trong Mods Window |
+| `MOD_DEFINE_PACK(sym, id, name, author, ver, desc, default_on)` | Định nghĩa modpack nhắm đúng phiên bản game hiện tại (`GBALATRO_GAME_VERSION`), không có config |
+| `MOD_DEFINE_PACK_EX(sym, id, name, author, ver, desc, default_on, target_ver, cfg_arr, cfg_cnt, on_run_reset)` | Bản mở rộng: chỉ định rõ phiên bản game mục tiêu, bảng tùy chọn **Mod Config** (tối đa 8 mục), và callback `on_run_reset` |
+| `MOD_CONFIG_OPTION_BOOL(key, label, desc, default_bool)` | Khai báo tùy chọn bật/tắt (`OFF` / `ON`) trong mảng `ModConfigOption[]` |
+| `MOD_CONFIG_OPTION_INT(key, label, desc, def, min, max, step)` | Khai báo tùy chọn số nguyên `[min..max]` tăng/giảm theo `step` |
+| `MOD_CONFIG_OPTION_CHOICE(key, label, desc, default_idx, labels_arr)` | Khai báo tùy chọn danh sách chuỗi (vd. `{"1 in 6", "1 in 4", "1 in 8", "Never"}`) |
 | `MOD_EXTERN_PACK(sym)` | Tham chiếu modpack định nghĩa ở file `.c` khác |
 | `MOD_REGISTER_PACK_JOKER(pack, sym, name, rarity, price, tiles, pal, idx, desc, eff)` | Đăng ký Joker roll được trong Shop, gắn vào `pack` |
 | `MOD_REGISTER_PACK_JOKER_EX(pack, sym, name, rarity, price, is_dyn, rollable, tiles, pal, idx, desc, eff)` | Bản mở rộng: cho phép `rollable = false` (như Cavendish) hoặc `is_dyn = true` (như Misprint) |
@@ -224,7 +228,46 @@ Có thể ghép nhiều cờ bằng toán tử `|` sau khi chuẩn bị `JokerEf
 
 ---
 
-## 5. Phân phối Mod dạng file `.a` đã build sẵn
+## 5. Mod Config & Kiểm tra Phiên bản Game
+
+### 5.1. Thêm trang Config cho Modpack (tối đa 8 tùy chọn / mod)
+Mọi modpack khai báo qua `MOD_DEFINE_PACK_EX(...)` kèm mảng `ModConfigOption` sẽ tự động hiện gợi ý **`R:Cfg`** (xanh lá) trong Mods Window. Khi người chơi bấm **`R`**:
+- Dùng **Lên / Xuống** để chọn tùy chọn (cuộn mượt khi > 4 dòng).
+- Dùng **Trái / Phải** hoặc **`A`** để đổi giá trị (`[ON]`/`[OFF]`, số nguyên, hoặc xoay vòng danh sách nhãn).
+- Chọn **Back** (hoặc bấm `B`) quay lại danh sách modpack; chọn **Reset** để khôi phục mặc định cho mod đó.
+- Bấm **Save** ở Mods Window để áp dụng ngay & lưu toàn bộ config xuống **SRAM (`0x400`)**; bấm **Cancel** để hủy mọi thay đổi chưa lưu.
+
+Ví dụ ngắn đọc config trong code mod:
+```c
+static const char* const ODDS_LABELS[] = {"1 in 6", "1 in 4", "Never"};
+
+static const ModConfigOption my_cfg[] = {
+    MOD_CONFIG_OPTION_CHOICE("odds", "Banana Odds", "Extinct chance at round end", 0, ODDS_LABELS),
+    MOD_CONFIG_OPTION_BOOL("safe", "Madness Safe", "Keep Jokers when Madness scales", false),
+};
+
+MOD_DEFINE_PACK_EX(
+    my_mod, "my_mod", "My Mod", "Bin", "1.0", "Demo config",
+    true, GBALATRO_GAME_VERSION, my_cfg, 2, NULL
+);
+
+// Đọc trong hiệu ứng Joker hoặc callback on_run_reset:
+s8 odds_idx = mod_get_cfg_int(MOD_PACK_REF(my_mod), 0);
+bool is_safe = mod_get_cfg_bool(MOD_PACK_REF(my_mod), 1);
+```
+
+### 5.2. Kiểm tra tương thích phiên bản Game (Cảnh báo nhẹ, vẫn chơi bình thường)
+- Phiên bản game hiện tại được định nghĩa trong `include/version.h` (`GBALATRO_GAME_VERSION` = `GBALATRO_MAKE_VERSION(0, 4, 0)`, chuỗi `"0.4.0"`) và phiên bản API là `GBALATRO_MOD_API_VERSION`.
+- Mỗi modpack ghi sẵn `.target_game_version` (mặc định là `GBALATRO_GAME_VERSION` lúc biên dịch, hoặc tác giả tự ghi bằng `GBALATRO_MAKE_VERSION(0, 3, 0)`) và `.mod_api_version`.
+- Trong **Mods Window**, engine tự đối chiếu không chặn:
+  - **Khớp phiên bản:** hiện bình thường `[ON ]` / `[OFF]`.
+  - **Mod cũ hơn bản game hiện tại (`MOD_COMPAT_OUTDATED`):** hiện badge vàng `[ON!]` / `[OF!]` và dòng cảnh báo vàng `! For v0.3.0 (v0.4.0) / Older target. Still runs`.
+  - **Mod nhắm bản game mới hơn ROM (`MOD_COMPAT_NEWER_GAME`):** hiện badge vàng `[ON!]` / `[OF!]` và dòng cảnh báo đỏ `! Needs v0.5.0 (v0.4.0) / Newer target. Still runs`.
+- **Quan trọng:** Mọi cảnh báo chỉ mang tính thông báo — người chơi vẫn bật/tắt, chỉnh config và chơi mod bình thường!
+
+---
+
+## 6. Phân phối Mod dạng file `.a` đã build sẵn
 
 Nếu muốn chia sẻ mod mà người nhận không cần cài bộ tool art (`grit` / ảnh gốc):
 1. Build mod: `make MODS=my_mod` → thu được `mods/my_mod/lib/libmod_my_mod.a`.
@@ -232,7 +275,7 @@ Nếu muốn chia sẻ mod mà người nhận không cần cài bộ tool art (
 
 ---
 
-## 6. Tham khảo thực tế
+## 7. Tham khảo thực tế
 
 Xem bản cài đặt hoàn chỉnh của **21 lá Joker** (đủ mọi dạng cơ chế: cộng tiền cuối round, xác suất nổ mở khóa lá khác, XMult thập phân, retrigger bài cầm trên tay, passive đổi luật chất/hand size/shop duplicate, scaling theo hand/discard/reroll, phá & nhân bản Joker) tại:
 - [mods/vanilla_completed/mod_jokers.c](vanilla_completed/mod_jokers.c)

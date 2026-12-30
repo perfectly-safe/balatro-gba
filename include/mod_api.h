@@ -26,8 +26,6 @@
 #include <stdint.h>
 #include <stdio.h>
 
-#define GBALATRO_MOD_API_VERSION 1
-
 /**
  * @brief Declare a mod Joker description callback with the standard engine signature.
  */
@@ -375,6 +373,22 @@ static inline bool mod_was_played_hand_most_played(void)
 static inline bool mod_did_held_card_trigger(void)
 {
     return round_did_held_card_trigger();
+}
+
+/**
+ * @brief Read a boolean modpack config option by pack pointer and 0-based option index.
+ */
+static inline bool mod_get_cfg_bool(const ModInfo* pack, int opt_idx)
+{
+    return mod_config_get_value_ptr(pack, opt_idx) != 0;
+}
+
+/**
+ * @brief Read an integer or choice-index modpack config option by pack pointer and option index.
+ */
+static inline s8 mod_get_cfg_int(const ModInfo* pack, int opt_idx)
+{
+    return mod_config_get_value_ptr(pack, opt_idx);
 }
 
 #endif // MOD_API_H
