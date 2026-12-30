@@ -10,6 +10,7 @@
 #include "joker.h"
 #include "list.h"
 #include "mod.h"
+#include "pack.h"
 #include "util.h"
 #include "version.h"
 #include "voucher.h"
@@ -185,6 +186,12 @@ typedef struct VoucherSaveData
  * ??   | '_'    | 'E'    | 'N'    | 'D'    | END_TAG      | Spells "_END", marks the end of the savefile
  */
 // clang-format on
+typedef struct PackSaveData
+{
+    u8 first_shop_pack_spawned;
+    u8 padding[3];
+} PackSaveData;
+
 typedef struct SaveGame
 {
     char tag_internal[SAVE_LABEL_SIZE];
@@ -200,6 +207,9 @@ typedef struct SaveGame
 
     char tag_vouchers[SAVE_LABEL_SIZE];
     VoucherSaveData vouchers_data;
+
+    char tag_packs[SAVE_LABEL_SIZE];
+    PackSaveData packs_data;
 
     char tag_end[4];
 } SaveGame;
@@ -221,6 +231,9 @@ static const SaveGame SaveGame_default = {
 
     .tag_vouchers = "-   VOUCHERS   -",
     .vouchers_data = {0, UNDEFINED, 0, UNDEFINED},
+
+    .tag_packs = "-    PACKS     -",
+    .packs_data = {.first_shop_pack_spawned = 0, .padding = {0, 0, 0}},
 
     .tag_end = "_END"
 };
@@ -455,6 +468,8 @@ void save_game(void)
     game.vouchers_data.shop_voucher_ante = voucher_get_shop_ante();
     game.vouchers_data.padding = UNDEFINED;
 
+    game.packs_data.first_shop_pack_spawned = pack_is_first_shop_spawned() ? 1 : 0;
+
     write_sram(GAME_ADDRESS, (const u8*)&game, sizeof(game));
     set_save_header(SAVE_SECTION_FLAG_GAME);
 }
@@ -474,6 +489,7 @@ void load_game(void)
     g_game_vars.round = game.round;
     g_game_vars.ante = game.ante;
     g_game_vars.money = game.money;
+    pack_set_first_shop_spawned(game.packs_data.first_shop_pack_spawned != 0);
 
     // Restore Vouchers first so max_jokers (Antimatter) and base hands/discards are ready
     // before restoring owned Jokers.

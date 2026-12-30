@@ -8,6 +8,7 @@
 #include "joker.h"
 #include "mgba_logger.h"
 #include "mod.h"
+#include "pack.h"
 #include "random.h"
 #include "save.h"
 #include "soundbank_bin.h"
@@ -93,6 +94,7 @@ void init()
     blind_init();
     joker_init();
     voucher_init();
+    pack_init();
     game_init();
     game_change_state(GAME_STATE_SPLASH_SCREEN);
 }

@@ -7,6 +7,7 @@
 #define GAME_SHOP_H
 
 #include "item.h"
+#include "pack.h"
 
 #include <stdbool.h>
 
@@ -58,6 +59,13 @@ void shop_refresh_prices(void);
  * @return Item pointer, NULL if no description is currently being shown
  */
 Item* shop_get_description_item(void);
+
+/**
+ * @brief Launch the Booster Pack opening presentation from the Shop.
+ *
+ * @param pack_object Purchased PackObject removed from the Shop shelf.
+ */
+void shop_open_pack(PackObject* pack_object);
 
 /**
  * @brief Change to the shop background
