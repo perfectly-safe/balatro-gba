@@ -12,6 +12,7 @@
 #include "pack_gfx.h"
 #include "pool.h"
 #include "util.h"
+#include "voucher.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -502,7 +503,7 @@ int pack_object_get_buy_price(Item* item)
     const PackInfo* info = pack_get_info(pack_object->pack->id);
     GBAL_RETURN_IF_NULL(info, UNDEFINED);
 
-    return info->cost;
+    return voucher_apply_shop_discount(info->cost);
 }
 
 const char* pack_object_get_name(Item* item)

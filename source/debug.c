@@ -67,7 +67,7 @@ static void debug_picker_add_joker(int joker_id)
         return;
     }
 
-    if (list_get_len(get_jokers_list()) >= MAX_JOKERS_HELD_SIZE)
+    if (list_get_len(get_jokers_list()) >= g_game_vars.max_jokers)
     {
         return;
     }
@@ -125,7 +125,7 @@ static void debug_draw_picker(void)
         snprintf(
             line,
             sizeof(line),
-            "%c %2d %-16.16s %s",
+            "%c%3d %-16.16s %s",
             selected ? '*' : ' ',
             joker_id,
             name,
@@ -150,19 +150,41 @@ static void debug_draw_picker(void)
         y += TILE_SIZE;
     }
 
+    char money_buf[16];
+    if (g_game_vars.money < 0)
+    {
+        snprintf(money_buf, sizeof(money_buf), "-$%ld", -g_game_vars.money);
+    }
+    else
+    {
+        snprintf(money_buf, sizeof(money_buf), "$%ld", g_game_vars.money);
+    }
+
     tte_printf(
-        "#{P:%d,%d; cx:0x%X000}Slots: %d/%d  Money: $%ld",
+        "#{P:%d,%d; cx:0x%X000}Slots: %d/%ld  Money: %s",
         PICKER_TEXT_X,
         (20 - PICKER_FOOTER_ROWS) * TILE_SIZE,
         TTE_YELLOW_PB,
         owned_count,
-        MAX_JOKERS_HELD_SIZE,
-        g_game_vars.money
+        g_game_vars.max_jokers,
+        money_buf
     );
 }
 
 static void debug_open_picker(void)
 {
+    int total_jokers = (int)get_joker_registry_size();
+    if (total_jokers <= 0)
+    {
+        s_picker_cursor = 0;
+        s_picker_scroll_top = 0;
+    }
+    else if (s_picker_cursor >= total_jokers)
+    {
+        s_picker_cursor = total_jokers - 1;
+        debug_picker_keep_cursor_visible();
+    }
+
     s_overlay_active = true;
     s_saved_dispcnt = REG_DISPCNT;
     memcpy16(s_saved_tte_se, se_mem[TTE_SBB], DEBUG_TTE_VISIBLE_TILES);

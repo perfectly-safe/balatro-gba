@@ -7,12 +7,15 @@
 #include "game/pack_presentation.h"
 
 #include "affine_background.h"
+#include "affine_background_gfx.h"
 #include "audio_utils.h"
 #include "background_shop_gfx.h"
 #include "button.h"
 #include "card.h"
 #include "game.h"
+#include "game/joker_row.h"
 #include "game/shop.h"
+#include "game_variables.h"
 #include "graphic_utils.h"
 #include "item_funcs.h"
 #include "joker.h"
@@ -183,7 +186,6 @@ static PackInfo s_pack_info = {0};
 static int s_state_timer = 0;
 
 // Saved palette entries restored when closing the pack
-static u16 s_saved_bg_pal[AFFINE_BG_PAL_LEN];
 static u16 s_saved_panel_border_clr = 0;
 static u16 s_saved_panel_shadow_clr = 0;
 static bool s_palettes_saved = false;
@@ -328,7 +330,14 @@ static void pack_pres_restore_palettes(void)
     if (!s_palettes_saved)
         return;
 
-    affine_background_load_palette(s_saved_bg_pal);
+    if (game_is_dark_bg_active())
+    {
+        affine_background_set_color(RGB15(2, 2, 2));
+    }
+    else
+    {
+        affine_background_load_palette(affine_background_gfxPal);
+    }
     pal_bg_mem[PACK_PANEL_BORDER_PAL_IDX] = s_saved_panel_border_clr;
     pal_bg_mem[PACK_PANEL_SHADOW_PAL_IDX] = s_saved_panel_shadow_clr;
     button_set_highlight(&s_skip_button, false);
@@ -668,9 +677,7 @@ static void pack_pres_handle_owned_input(void)
         {
             sprite_object_erase_text_under((SpriteObject*)sold);
             sprite_object_set_focus((SpriteObject*)sold, false);
-            item_sell(sold);
-            sprite_object_list_sort_layers(owned_list, false);
-            remove_owned_joker(s_owned_cursor);
+            joker_row_sell_owned_joker(s_owned_cursor);
             display_money();
 
             owned_count = list_get_len(owned_list);
@@ -714,7 +721,7 @@ static void pack_select_on_pressed(void)
     int max_acquirable = s_picks_remaining;
     if (s_pack_info.type == PACK_TYPE_BUFFOON)
     {
-        int space_available = MAX_OWNED_JOKERS - list_get_len(get_jokers_list());
+        int space_available = g_game_vars.max_jokers - list_get_len(get_jokers_list());
         if (space_available < 0)
             space_available = 0;
         if (space_available < max_acquirable)
@@ -807,7 +814,15 @@ static void pack_pres_interactive_update(void)
                 tte_erase_rect_wrapper(PACK_CARDS_PRICE_RECT);
                 sprite_object_set_focus((SpriteObject*)card, false);
                 container_remove_at_idx(&s_pack_cards_container, (unsigned int)s_card_cursor);
-                item_sell(card);
+                bool sell_intercepted = false;
+                if (card->type == ITEM_TYPE_JOKER)
+                {
+                    sell_intercepted = joker_row_notify_other_jokers_sold(
+                        ((JokerObject*)card)->joker,
+                        funcs->get_sell_price(card)
+                    );
+                }
+                item_sell_ex(card, !sell_intercepted);
 
                 s_picks_remaining--;
                 for (int i = 0; i < MAX_PACK_CARDS; i++)
@@ -1056,10 +1071,9 @@ bool pack_presentation_start(PackObject* pack_object, const PackPresentationCall
     for (int i = 0; i < MAX_PACK_CARDS; i++)
         s_is_selected[i] = false;
 
-    // Save background & panel border palettes before applying pack theme
+    // Save panel border palettes before applying pack theme
     if (!s_palettes_saved)
     {
-        memcpy16(s_saved_bg_pal, &pal_bg_mem[AFFINE_BG_PB], AFFINE_BG_PAL_LEN);
         s_saved_panel_border_clr = pal_bg_mem[PACK_PANEL_BORDER_PAL_IDX];
         s_saved_panel_shadow_clr = pal_bg_mem[PACK_PANEL_SHADOW_PAL_IDX];
         s_palettes_saved = true;

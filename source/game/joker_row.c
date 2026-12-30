@@ -75,7 +75,42 @@ bool jokers_sel_row_on_selection_changed(
     return true;
 }
 
-static inline void sell_joker(int joker_idx)
+bool joker_row_notify_other_jokers_sold(const Joker* sold_joker, int sell_price)
+{
+    if (sold_joker == NULL || sell_price == UNDEFINED)
+    {
+        return false;
+    }
+
+    List* owned_jokers_list = get_jokers_list();
+    bool sell_intercepted = false;
+
+    game_set_last_sold_joker_value(sell_price);
+    ListItr other_itr = list_itr_create(owned_jokers_list);
+    JokerObject* other_obj;
+    while ((other_obj = list_itr_next(&other_itr)))
+    {
+        if (other_obj->joker != NULL && other_obj->joker != sold_joker)
+        {
+            JokerEffect* other_effect = NULL;
+            u32 flags = joker_get_score_effect(
+                other_obj->joker,
+                NULL,
+                JOKER_EVENT_ON_OTHER_JOKER_SOLD,
+                &other_effect
+            );
+            if (flags & JOKER_EFFECT_FLAG_INTERCEPT_SELL)
+            {
+                sell_intercepted = true;
+                joker_object_shake(other_obj, UNDEFINED);
+            }
+        }
+    }
+
+    return sell_intercepted;
+}
+
+void joker_row_sell_owned_joker(int joker_idx)
 {
     List* owned_jokers_list = get_jokers_list();
 
@@ -88,32 +123,7 @@ static inline void sell_joker(int joker_idx)
     Item* joker_object = (Item*)list_get_at_idx(owned_jokers_list, joker_idx);
     Joker* sold_joker = ((JokerObject*)joker_object)->joker;
     int sell_price = item_get_sell_price(joker_object);
-    bool sell_intercepted = false;
-
-    if (sold_joker != NULL && sell_price != UNDEFINED)
-    {
-        game_set_last_sold_joker_value(sell_price);
-        ListItr other_itr = list_itr_create(owned_jokers_list);
-        JokerObject* other_obj;
-        while ((other_obj = list_itr_next(&other_itr)))
-        {
-            if (other_obj->joker != NULL && other_obj->joker != sold_joker)
-            {
-                JokerEffect* other_effect = NULL;
-                u32 flags = joker_get_score_effect(
-                    other_obj->joker,
-                    NULL,
-                    JOKER_EVENT_ON_OTHER_JOKER_SOLD,
-                    &other_effect
-                );
-                if (flags & JOKER_EFFECT_FLAG_INTERCEPT_SELL)
-                {
-                    sell_intercepted = true;
-                    joker_object_shake(other_obj, UNDEFINED);
-                }
-            }
-        }
-    }
+    bool sell_intercepted = joker_row_notify_other_jokers_sold(sold_joker, sell_price);
 
     item_sell_ex(joker_object, !sell_intercepted);
 
@@ -157,6 +167,6 @@ void jokers_sel_row_on_key_transit(SelectionGrid* selection_grid, Selection* sel
         // Do this before selling the joker so valid row sizes are used
         selection_grid_move_selection_vert(selection_grid, SCREEN_DOWN);
 
-        sell_joker(sold_joker_idx);
+        joker_row_sell_owned_joker(sold_joker_idx);
     }
 }

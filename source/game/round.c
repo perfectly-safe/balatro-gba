@@ -1191,11 +1191,11 @@ static inline void round_process_input_and_state(void)
             // Snapshot owned jokers before firing ON_BLIND_SELECTED so effects like Madness
             // can safely destroy another owned Joker without invalidating iteration.
             List* jokers_list = get_jokers_list();
-            JokerObject* snapshot[MAX_JOKERS_HELD_SIZE];
+            JokerObject* snapshot[MAX_JOKERS_HELD_LIMIT];
             int snap_len = 0;
             ListItr itr = list_itr_create(jokers_list);
             JokerObject* jo;
-            while ((jo = list_itr_next(&itr)) && snap_len < MAX_JOKERS_HELD_SIZE)
+            while ((jo = list_itr_next(&itr)) && snap_len < MAX_JOKERS_HELD_LIMIT)
             {
                 snapshot[snap_len++] = jo;
             }

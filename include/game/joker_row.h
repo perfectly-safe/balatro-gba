@@ -7,7 +7,24 @@
 #ifndef GAME_JOKER_ROW_H
 #define GAME_JOKER_ROW_H
 
+#include "joker.h"
 #include "selection_grid.h"
+
+/**
+ * @brief Notify other owned Jokers that a Joker is being sold (e.g. Joker Voorhees).
+ *
+ * @param sold_joker pointer to the Joker being sold (excluded from receiving the event)
+ * @param sell_price the sell value of the Joker being sold
+ * @return true if another owned Joker intercepted the cash payout, false otherwise
+ */
+bool joker_row_notify_other_jokers_sold(const Joker* sold_joker, int sell_price);
+
+/**
+ * @brief Sell the owned Joker at @p joker_idx, firing ON_OTHER_JOKER_SOLD and ON_JOKER_SOLD.
+ *
+ * @param joker_idx index into get_jokers_list()
+ */
+void joker_row_sell_owned_joker(int joker_idx);
 
 /**
  * @brief Returns the size of the Jokers' row at the top of the game screen.

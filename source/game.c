@@ -458,7 +458,7 @@ void game_add_hand_size_bonus(int delta)
 
 int game_get_base_discards(void)
 {
-    int base = MAX_DISCARDS + s_discards_bonus;
+    int base = g_game_vars.max_discards + s_discards_bonus;
     return (base < 0) ? 0 : base;
 }
 
@@ -510,10 +510,10 @@ bool game_destroy_random_other_joker(const Joker* excluded, enum RngSequence rng
 {
     List* jokers = &s_owned_jokers_container.contents_list;
     int count = list_get_len(jokers);
-    int candidates[MAX_JOKERS_HELD_SIZE];
+    int candidates[MAX_JOKERS_HELD_LIMIT];
     int num_candidates = 0;
 
-    for (int i = 0; i < count && num_candidates < MAX_JOKERS_HELD_SIZE; i++)
+    for (int i = 0; i < count && num_candidates < MAX_JOKERS_HELD_LIMIT; i++)
     {
         JokerObject* obj = (JokerObject*)list_get_at_idx(jokers, i);
         if (obj != NULL && obj->joker != NULL && obj->joker != excluded)
@@ -908,15 +908,15 @@ bool game_duplicate_random_other_joker(const Joker* excluded, enum RngSequence r
 {
     List* jokers = &s_owned_jokers_container.contents_list;
     int count = list_get_len(jokers);
-    if (count >= MAX_JOKERS_HELD_SIZE)
+    if (count >= g_game_vars.max_jokers)
     {
         return false;
     }
 
-    JokerObject* candidates[MAX_JOKERS_HELD_SIZE];
+    JokerObject* candidates[MAX_JOKERS_HELD_LIMIT];
     int num_candidates = 0;
 
-    for (int i = 0; i < count && num_candidates < MAX_JOKERS_HELD_SIZE; i++)
+    for (int i = 0; i < count && num_candidates < MAX_JOKERS_HELD_LIMIT; i++)
     {
         JokerObject* obj = (JokerObject*)list_get_at_idx(jokers, i);
         if (obj != NULL && obj->joker != NULL && obj->joker != excluded)

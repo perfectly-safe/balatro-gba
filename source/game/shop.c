@@ -40,7 +40,7 @@
 // Pixel sized
 #define ITEM_SHOP_SPACING         8
 #define ITEM_SHOP_Y               71
-#define VOUCHER_SHOP_Y            111
+#define VOUCHER_SHOP_Y            112
 #define VOUCHER_SHOP_SPACING      4
 #define PACK_SHOP_SPACING         4
 #define PACK_SHOP_Y               112
@@ -226,10 +226,10 @@ static bool shop_bottom_row_on_selection_changed(
 static void shop_bottom_row_on_key_transit(SelectionGrid* selection_grid, Selection* selection);
 
 static const SelectionGridRow shop_selection_rows[] = {
-    {0, jokers_sel_row_get_size,   jokers_sel_row_on_selection_changed,   jokers_sel_row_on_key_transit,   {.wrap = false, .has_h_exit_idx = false, .h_exit_idx = 0}},
-    {1, shop_top_row_get_size,     shop_top_row_on_selection_changed,     shop_top_row_on_key_transit,     {.wrap = false, .has_h_exit_idx = false, .h_exit_idx = 0}},
-    {2, shop_reroll_row_get_size,  shop_reroll_row_on_selection_changed,  shop_reroll_row_on_key_transit,  {.wrap = false, .has_h_exit_idx = true, .h_exit_idx = 1} },
-    {3, shop_bottom_row_get_size,  shop_bottom_row_on_selection_changed,  shop_bottom_row_on_key_transit,  {.wrap = false, .has_h_exit_idx = false, .h_exit_idx = 0}},
+    {0, jokers_sel_row_get_size,  jokers_sel_row_on_selection_changed,  jokers_sel_row_on_key_transit,  {.wrap = false, .has_h_exit_idx = false, .h_exit_idx = 0}},
+    {1, shop_top_row_get_size,    shop_top_row_on_selection_changed,    shop_top_row_on_key_transit,    {.wrap = false, .has_h_exit_idx = false, .h_exit_idx = 0}},
+    {2, shop_reroll_row_get_size, shop_reroll_row_on_selection_changed, shop_reroll_row_on_key_transit, {.wrap = false, .has_h_exit_idx = true, .h_exit_idx = 1} },
+    {3, shop_bottom_row_get_size, shop_bottom_row_on_selection_changed, shop_bottom_row_on_key_transit, {.wrap = false, .has_h_exit_idx = false, .h_exit_idx = 0}},
 };
 
 static const Selection SHOP_INIT_SEL = {-1, 1};
@@ -831,13 +831,15 @@ static Item* shop_bottom_row_get_item(int col_idx)
     int voucher_count = list_get_len(&s_shop_vouchers_container.contents_list);
     if (col_idx < voucher_count)
     {
-        return (Item*)list_get_at_idx(&s_shop_vouchers_container.contents_list, (unsigned int)col_idx);
+        return (Item*)
+            list_get_at_idx(&s_shop_vouchers_container.contents_list, (unsigned int)col_idx);
     }
 
     int pack_idx = col_idx - voucher_count;
     if (pack_idx < list_get_len(&s_shop_packs_container.contents_list))
     {
-        return (Item*)list_get_at_idx(&s_shop_packs_container.contents_list, (unsigned int)pack_idx);
+        return (Item*)
+            list_get_at_idx(&s_shop_packs_container.contents_list, (unsigned int)pack_idx);
     }
 
     return NULL;
@@ -994,10 +996,8 @@ static void shop_bottom_row_on_key_transit(SelectionGrid* selection_grid, Select
     int voucher_count = list_get_len(&s_shop_vouchers_container.contents_list);
     if (selection->x < voucher_count)
     {
-        Item* voucher_item = (Item*)list_get_at_idx(
-            &s_shop_vouchers_container.contents_list,
-            (unsigned int)selection->x
-        );
+        Item* voucher_item = (Item*)
+            list_get_at_idx(&s_shop_vouchers_container.contents_list, (unsigned int)selection->x);
         if (voucher_item == NULL || !item_can_acquire(voucher_item) ||
             !game_can_afford(item_get_buy_price(voucher_item)))
         {

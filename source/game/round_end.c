@@ -554,8 +554,9 @@ static inline void round_end_cashout(void)
     play_sfx(SFX_COIN1_MONEY_CHNG, MM_BASE_PITCH_RATE, SFX_DEFAULT_VOLUME);
     display_money();
 
-    g_game_vars.hands = g_game_vars.max_hands;       // Reset the hands to the maximum
-    g_game_vars.discards = game_get_base_discards(); // Reset discards including voucher & joker bonuses
+    g_game_vars.hands = g_game_vars.max_hands; // Reset the hands to the maximum
+    g_game_vars.discards =
+        game_get_base_discards(); // Reset discards including voucher & joker bonuses
     // TODO: these can just be in one spot, passing global to global
     display_hands();    // Set the hands display
     display_discards(); // Set the discards display

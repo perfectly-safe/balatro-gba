@@ -214,6 +214,23 @@ typedef struct SaveGame
     char tag_end[4];
 } SaveGame;
 
+_Static_assert(
+    HEADER_ADDRESS + sizeof(SaveHeader) <= OPTIONS_ADDRESS,
+    "SaveHeader overlaps SaveOptions in SRAM"
+);
+_Static_assert(
+    OPTIONS_ADDRESS + sizeof(SaveOptions) <= GAME_ADDRESS,
+    "SaveOptions overlaps SaveGame in SRAM"
+);
+_Static_assert(
+    GAME_ADDRESS + sizeof(SaveGame) <= MOD_CONFIG_ADDRESS,
+    "SaveGame overlaps SaveModConfig in SRAM"
+);
+_Static_assert(
+    MOD_CONFIG_ADDRESS + sizeof(SaveModConfig) <= SRAM_SIZE,
+    "SaveModConfig exceeds GBA SRAM_SIZE"
+);
+
 /**
  * @brief Default value for the SaveGame struct, with tags already set.
  */
