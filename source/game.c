@@ -3,6 +3,7 @@
 #include "affine_background.h"
 #include "affine_background_gfx.h"
 #include "card.h"
+#include "debug.h"
 #include "game/blind_select.h"
 #include "game/game_over.h"
 #include "game/main_menu.h"
@@ -357,6 +358,11 @@ static inline void jokers_update_loop(void)
 void game_update()
 {
     rng_update();
+
+    if (debug_on_game_update())
+    {
+        return;
+    }
 
     g_game_vars.timer++;
 
@@ -1265,6 +1271,8 @@ void game_start(void)
 
     g_game_vars.hands = g_game_vars.max_hands;
     g_game_vars.discards = g_game_vars.max_discards;
+
+    debug_on_game_start();
 
     deck_fill_cards_default();
 
