@@ -114,12 +114,14 @@ static const SaveOptions SaveOptions_default = {
 
 /**
  * @brief JokerObjectSaveData will hold the minimal amount of data necessary to reconstruct a Joker.
- *         The `id` is a u8 in the base Joker struct, but I made it a u32 here to keep
- *         a better aligment when looking at the save file in a hex viewer.
+ *         The `id` is a u8 in the base Joker struct, but kept as a u32 here for 4-byte alignment
+ *         in SRAM. `name_hash` stores a 32-bit FNV-1a hash of the Joker's name so saves remain
+ *         safe if mods are added, removed, or reordered.
  */
 typedef struct JokerObjectSaveData
 {
     u32 id;
+    u32 name_hash;
     u32 persistent_state;
 } JokerObjectSaveData;
 
@@ -148,7 +150,8 @@ typedef struct JokerObjectSaveData
  * 14   | 'J'    | 'O'    | 'K'    | 'E'    | -            | -
  * 15   | 'R'    | 'S'    | ' '    | '-'    | -            | -
  * 16   | ID[0]  | ID[1]  | ID[2]  | ID[3]  | JOKER DATA 0 | Minimal necessary data to reconstruct a JokerObject
- * 17   | STT[0] | STT[1] | STT[2] | STT[3] | -            | Contains the Joker's `id` and `persistent_state`
+ * 17   | HSH[0] | HSH[1] | HSH[2] | HSH[3] | -            | 32-bit FNV-1a hash of Joker name for mod safety
+ * 18   | STT[0] | STT[1] | STT[2] | STT[3] | -            | Contains the Joker's `persistent_state`
  * ...  | ...    | ...    | ...    | ...    | ...          | ...
  * ...  | ...    | ...    | ...    | ...    | ...          | ...
  * ??   | '_'    | 'E'    | 'N'    | 'D'    | END_TAG      | Spells "_END", marks the end of the savefile
@@ -354,18 +357,24 @@ void save_game(void)
     int nb_jokers = list_get_len(jokers_list);
 
     int i = 0;
-    for (; i < nb_jokers; i++)
+    for (; i < nb_jokers && i < MAX_JOKERS_HELD_SIZE; i++)
     {
         JokerObject* joker_object = list_get_at_idx(jokers_list, (u32)i);
+        u8 joker_id = joker_object->joker->id;
         JokerObjectSaveData data = {
-            (u32)joker_object->joker->id,
-            joker_object->joker->persistent_state
+            .id = (u32)joker_id,
+            .name_hash = joker_get_name_hash(joker_id),
+            .persistent_state = (u32)joker_object->joker->persistent_state
         };
         game.jokers_data[i] = data;
     }
     for (; i < MAX_JOKERS_HELD_SIZE; i++)
     {
-        JokerObjectSaveData data = {UNDEFINED, UNDEFINED};
+        JokerObjectSaveData data = {
+            .id = (u32)UNDEFINED,
+            .name_hash = 0,
+            .persistent_state = (u32)UNDEFINED
+        };
         game.jokers_data[i] = data;
     }
 
@@ -389,5 +398,38 @@ void load_game(void)
     g_game_vars.ante = game.ante;
     g_game_vars.money = game.money;
 
-    // TODO: load Jokers from stored minimal data
+    // Restore owned Jokers safely, validating IDs and name hashes against the linked registry
+    for (int i = 0; i < MAX_JOKERS_HELD_SIZE; i++)
+    {
+        const JokerObjectSaveData* saved = &game.jokers_data[i];
+        if (saved->id == (u32)UNDEFINED)
+        {
+            continue;
+        }
+
+        int resolved_id = joker_resolve_saved_id(saved->id, saved->name_hash);
+        if (resolved_id == UNDEFINED)
+        {
+            continue;
+        }
+
+        Joker* joker = joker_new((u8)resolved_id);
+        if (joker == NULL)
+        {
+            continue;
+        }
+
+        joker->persistent_state = (s32)saved->persistent_state;
+
+        JokerObject* joker_object = joker_object_new(joker);
+        if (joker_object == NULL)
+        {
+            joker_destroy(&joker);
+            continue;
+        }
+
+        joker_set_rollable(resolved_id, false);
+        joker_object->is_owned = true;
+        joker_object_add_to_owned((Item*)joker_object);
+    }
 }

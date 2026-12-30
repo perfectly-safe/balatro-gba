@@ -14,7 +14,7 @@
 
 #include <maxmod.h>
 
-#define MAX_DEFINABLE_JOKERS 150
+#define MAX_DEFINABLE_JOKERS 256
 
 // Pack the enum into a u8 so that the Joker struct uses as little memory as possible
 enum JokerRarity : u8
@@ -126,15 +126,128 @@ typedef struct
     const char* name;
     enum JokerRarity rarity;
     u8 base_value;
+    u8 sheet_idx;
     bool is_desc_dynamic; // Is the little variable description at the bottom dynamic?
                           // Only used by the Misprint joker for now
+    bool rollable_in_shop;
+    const unsigned int* tiles;
+    const unsigned short* pal;
     JokerDescFunc joker_print_desc;
     JokerEffectFunc joker_effect_func;
 } JokerInfo;
+
+/**
+ * @brief Register a Joker into a named `.jokers.*` ROM linker section.
+ *
+ * The linker script sorts `.jokers.*` lexicographically so vanilla jokers
+ * (`.jokers.00_vanilla.*`) keep fixed IDs while mod jokers (`.jokers.50_mod.*`)
+ * append deterministically after them.
+ */
+#define REGISTER_JOKER_IN_SECTION(                    \
+    section_name,                                     \
+    sym,                                              \
+    name_,                                            \
+    rarity_,                                          \
+    base_value_,                                      \
+    is_desc_dynamic_,                                 \
+    rollable_in_shop_,                                \
+    tiles_,                                           \
+    pal_,                                             \
+    sheet_idx_,                                       \
+    desc_func_,                                       \
+    effect_func_                                      \
+)                                                     \
+    static const JokerInfo sym##_joker_info = {       \
+        .name = (name_),                              \
+        .rarity = (rarity_),                          \
+        .base_value = (base_value_),                  \
+        .sheet_idx = (sheet_idx_),                    \
+        .is_desc_dynamic = (is_desc_dynamic_),        \
+        .rollable_in_shop = (rollable_in_shop_),      \
+        .tiles = (tiles_),                            \
+        .pal = (pal_),                                \
+        .joker_print_desc = (desc_func_),             \
+        .joker_effect_func = (effect_func_),          \
+    };                                                \
+    static const JokerInfo* const sym##_joker_reg_ptr \
+        __attribute__((section(section_name), used)) = &sym##_joker_info
+
+/**
+ * @brief Register a shop-rollable mod Joker into `.jokers.50_mod.*`.
+ */
+#define REGISTER_JOKER(         \
+    sym,                        \
+    name_,                      \
+    rarity_,                    \
+    base_value_,                \
+    tiles_,                     \
+    pal_,                       \
+    sheet_idx_,                 \
+    desc_func_,                 \
+    effect_func_                \
+)                               \
+    REGISTER_JOKER_IN_SECTION(  \
+        ".jokers.50_mod." #sym, \
+        sym,                    \
+        name_,                  \
+        rarity_,                \
+        base_value_,            \
+        false,                  \
+        true,                   \
+        tiles_,                 \
+        pal_,                   \
+        sheet_idx_,             \
+        desc_func_,             \
+        effect_func_            \
+    )
+
 const JokerInfo* get_joker_registry_entry(int joker_id);
 size_t get_joker_registry_size(void);
 
-void joker_init();
+/**
+ * @brief Find a registered Joker's runtime ID from its static @ref JokerInfo pointer.
+ *
+ * @param info Pointer to the registered @ref JokerInfo entry.
+ * @return Registry ID (`0..size-1`), or `UNDEFINED` if not found.
+ */
+int joker_find_id_by_info(const JokerInfo* info);
+
+/**
+ * @brief Find a registered Joker's runtime ID by its display name.
+ *
+ * @param name Null-terminated Joker name to look up.
+ * @return Registry ID (`0..size-1`), or `UNDEFINED` if not found.
+ */
+int joker_find_id_by_name(const char* name);
+
+/**
+ * @brief Compute a deterministic 32-bit FNV-1a hash of a registered Joker's name.
+ *
+ * @param joker_id Registry ID of the Joker.
+ * @return 32-bit hash, or `0` if @p joker_id is invalid.
+ */
+u32 joker_get_name_hash(int joker_id);
+
+/**
+ * @brief Resolve a saved Joker ID against the currently linked Joker registry.
+ *
+ * Validates @p saved_id using @p saved_name_hash and falls back to scanning by hash
+ * if mods were added, removed, or reordered since the save was written.
+ *
+ * @param saved_id Saved registry ID.
+ * @param saved_name_hash Saved 32-bit FNV-1a hash of the Joker's name.
+ * @return Resolved registry ID, or `UNDEFINED` if the Joker is no longer linked.
+ */
+int joker_resolve_saved_id(u32 saved_id, u32 saved_name_hash);
+
+/**
+ * @brief Zero and return the shared temporary @ref JokerEffect buffer for effect callbacks.
+ *
+ * @return Pointer to a zero-initialized @ref JokerEffect struct.
+ */
+JokerEffect* joker_get_shared_effect(void);
+
+void joker_init(void);
 
 Joker* joker_new(u8 id);
 void joker_destroy(Joker** joker);
@@ -184,6 +297,16 @@ ItemDescSubtypeInfo joker_object_get_rarity_info(Item* joker_object);
 
 JokerObject* joker_object_new(Joker* joker);
 void joker_object_destroy(JokerObject** joker_object);
+
+/**
+ * @brief Reload a JokerObject's tile data from a different frame in its spritesheet.
+ *
+ * @param joker_object Target JokerObject whose sprite tiles should be updated.
+ * @param new_sheet_idx 0-based sprite index within the Joker's tiles array.
+ * @return true on success, false if inputs or graphics data are invalid.
+ */
+bool joker_object_refresh_gfx(JokerObject* joker_object, u8 new_sheet_idx);
+
 // This doesn't actually score anything, it just performs an animation and plays a sound effect
 void joker_object_shake(JokerObject* joker_object, mm_word sound_id);
 
