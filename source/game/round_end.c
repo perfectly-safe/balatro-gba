@@ -142,7 +142,7 @@ static int s_reward_y_offset = 1;
 static int s_blind_reward = 0;
 static int s_cashout = 0;
 
-static JokerObject* s_round_end_joker_snapshot[MAX_JOKERS_HELD_SIZE] = {NULL};
+static JokerObject* s_round_end_joker_snapshot[MAX_JOKERS_HELD_LIMIT] = {NULL};
 static int s_round_end_joker_snapshot_len = 0;
 static int s_round_end_joker_idx = 0;
 static int s_round_end_joker_wait = 0;
@@ -554,8 +554,8 @@ static inline void round_end_cashout(void)
     play_sfx(SFX_COIN1_MONEY_CHNG, MM_BASE_PITCH_RATE, SFX_DEFAULT_VOLUME);
     display_money();
 
-    g_game_vars.hands = MAX_HANDS;                   // Reset the hands to the maximum
-    g_game_vars.discards = game_get_base_discards(); // Reset discards including passive bonuses
+    g_game_vars.hands = g_game_vars.max_hands;       // Reset the hands to the maximum
+    g_game_vars.discards = game_get_base_discards(); // Reset discards including voucher & joker bonuses
     // TODO: these can just be in one spot, passing global to global
     display_hands();    // Set the hands display
     display_discards(); // Set the discards display
@@ -641,7 +641,7 @@ void round_end_on_init(void)
 
     ListItr itr = list_itr_create(get_jokers_list());
     JokerObject* jo;
-    while ((jo = list_itr_next(&itr)) && s_round_end_joker_snapshot_len < MAX_JOKERS_HELD_SIZE)
+    while ((jo = list_itr_next(&itr)) && s_round_end_joker_snapshot_len < MAX_JOKERS_HELD_LIMIT)
     {
         s_round_end_joker_snapshot[s_round_end_joker_snapshot_len++] = jo;
     }
