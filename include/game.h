@@ -40,6 +40,7 @@ typedef struct List List;
 // Utility functions for other files
 typedef struct CardObject CardObject;
 typedef struct Card Card;
+typedef struct Joker Joker;
 typedef struct JokerObject JokerObject;
 
 // Enum value names in ../include/def_state_info_table.h
@@ -101,6 +102,13 @@ void display_ante(void);
 // joker specific functions
 bool is_shortcut_joker_active(void);
 int get_straight_and_flush_size(void);
+int game_get_base_hand_size(void);
+void game_add_hand_size_bonus(int delta);
+void game_add_smeared_suits_source(int delta);
+bool game_is_smeared_suits_active(void);
+bool card_suits_match(u8 suit_a, u8 suit_b);
+bool game_destroy_random_other_joker(const Joker* excluded, enum RngSequence rng_seq);
+bool game_duplicate_random_other_joker(const Joker* excluded, enum RngSequence rng_seq);
 
 void game_start(void);
 

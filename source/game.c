@@ -135,6 +135,10 @@ static int s_shortcut_joker_count = 0;
 
 static int s_four_fingers_joker_count = 0;
 
+static int s_hand_size_bonus = 0;
+
+static int s_smeared_suits_count = 0;
+
 void deck_push(Card* card)
 {
     if (s_deck_top >= MAX_DECK_SIZE - 1)
@@ -170,6 +174,13 @@ void game_init()
     s_discarded_items_list = list_init();
     s_expired_jokers_list = list_init();
     // TODO: Move this to an initialization of the play scoring states
+
+    s_shortcut_joker_count = 0;
+    s_four_fingers_joker_count = 0;
+    s_hand_size_bonus = 0;
+    s_smeared_suits_count = 0;
+    joker_reset_allow_duplicates_sources();
+    round_reset_hand_counts();
 
     shop_reset();
 
@@ -372,6 +383,150 @@ int get_straight_and_flush_size(void)
                                           : STRAIGHT_AND_FLUSH_SIZE_DEFAULT;
 }
 
+int game_get_base_hand_size(void)
+{
+    int base = DEFAULT_HAND_SIZE + s_hand_size_bonus;
+    if (base < 1)
+    {
+        base = 1;
+    }
+    if (base > MAX_HAND_SIZE)
+    {
+        base = MAX_HAND_SIZE;
+    }
+    return base;
+}
+
+void game_add_hand_size_bonus(int delta)
+{
+    s_hand_size_bonus += delta;
+    int next_size = g_game_vars.hand_size + delta;
+    if (next_size < 1)
+    {
+        next_size = 1;
+    }
+    if (next_size > MAX_HAND_SIZE)
+    {
+        next_size = MAX_HAND_SIZE;
+    }
+    g_game_vars.hand_size = next_size;
+}
+
+void game_add_smeared_suits_source(int delta)
+{
+    s_smeared_suits_count += delta;
+    if (s_smeared_suits_count < 0)
+    {
+        s_smeared_suits_count = 0;
+    }
+}
+
+bool game_is_smeared_suits_active(void)
+{
+    return s_smeared_suits_count > 0;
+}
+
+bool card_suits_match(u8 suit_a, u8 suit_b)
+{
+    if (!game_is_smeared_suits_active())
+    {
+        return suit_a == suit_b;
+    }
+
+    bool a_is_red = (suit_a == HEARTS || suit_a == DIAMONDS);
+    bool b_is_red = (suit_b == HEARTS || suit_b == DIAMONDS);
+    return a_is_red == b_is_red;
+}
+
+bool game_destroy_random_other_joker(const Joker* excluded, enum RngSequence rng_seq)
+{
+    List* jokers = &s_owned_jokers_container.contents_list;
+    int count = list_get_len(jokers);
+    int candidates[MAX_JOKERS_HELD_SIZE];
+    int num_candidates = 0;
+
+    for (int i = 0; i < count && num_candidates < MAX_JOKERS_HELD_SIZE; i++)
+    {
+        JokerObject* obj = (JokerObject*)list_get_at_idx(jokers, i);
+        if (obj != NULL && obj->joker != NULL && obj->joker != excluded)
+        {
+            candidates[num_candidates++] = i;
+        }
+    }
+
+    if (num_candidates == 0)
+    {
+        return false;
+    }
+
+    int victim_idx = candidates[rng_get_u32(rng_seq) % num_candidates];
+    JokerObject* victim = (JokerObject*)list_get_at_idx(jokers, victim_idx);
+    if (victim == NULL)
+    {
+        return false;
+    }
+
+    sprite_object_erase_text_under((SpriteObject*)victim);
+    remove_owned_joker(victim_idx);
+    joker_object_destroy(&victim);
+    sprite_object_list_sort_layers(jokers, false);
+    return true;
+}
+
+bool game_duplicate_random_other_joker(const Joker* excluded, enum RngSequence rng_seq)
+{
+    List* jokers = &s_owned_jokers_container.contents_list;
+    int count = list_get_len(jokers);
+    if (count >= MAX_JOKERS_HELD_SIZE)
+    {
+        return false;
+    }
+
+    JokerObject* candidates[MAX_JOKERS_HELD_SIZE];
+    int num_candidates = 0;
+
+    for (int i = 0; i < count && num_candidates < MAX_JOKERS_HELD_SIZE; i++)
+    {
+        JokerObject* obj = (JokerObject*)list_get_at_idx(jokers, i);
+        if (obj != NULL && obj->joker != NULL && obj->joker != excluded)
+        {
+            candidates[num_candidates++] = obj;
+        }
+    }
+
+    if (num_candidates == 0)
+    {
+        return false;
+    }
+
+    JokerObject* target = candidates[rng_get_u32(rng_seq) % num_candidates];
+    Joker* clone = joker_new(target->joker->id);
+    if (clone == NULL)
+    {
+        return false;
+    }
+
+    // Preserve accumulated scaling stats unless duplicating another copy of the excluded Joker
+    // (e.g. Invisible Joker duplicating another Invisible Joker resets its round counter to 0).
+    if (excluded == NULL || clone->id != excluded->id)
+    {
+        clone->persistent_state = target->joker->persistent_state;
+    }
+
+    JokerObject* clone_obj = joker_object_new(clone);
+    if (clone_obj == NULL)
+    {
+        joker_destroy(&clone);
+        return false;
+    }
+
+    clone_obj->is_owned = true;
+    clone_obj->x = int2fx(120);
+    clone_obj->y = int2fx(0);
+    joker_object_add_to_owned((Item*)clone_obj);
+    return true;
+}
+
 void add_joker(JokerObject* joker_object)
 {
     container_push_back(&s_owned_jokers_container, (SpriteObject*)joker_object);
@@ -388,6 +543,9 @@ void add_joker(JokerObject* joker_object)
     {
         s_shortcut_joker_count++;
     }
+
+    JokerEffect* effect = NULL;
+    joker_get_score_effect(joker_object->joker, NULL, JOKER_EVENT_ON_JOKER_ACQUIRED, &effect);
 }
 
 void remove_owned_joker(int owned_joker_idx)
@@ -395,21 +553,30 @@ void remove_owned_joker(int owned_joker_idx)
     // TODO: Extract to on_joker_removed() callback
     JokerObject* joker_object =
         list_get_at_idx(&s_owned_jokers_container.contents_list, owned_joker_idx);
+    u8 removed_id = joker_object->joker->id;
+
     // In case the player gets multiple Four Fingers Jokers,
     // and only reset the size when all of them have been removed
-    if (joker_object->joker->id == FOUR_FINGERS_JOKER_ID)
+    if (removed_id == FOUR_FINGERS_JOKER_ID)
     {
         s_four_fingers_joker_count--;
     }
 
-    if (joker_object->joker->id == SHORTCUT_JOKER_ID)
+    if (removed_id == SHORTCUT_JOKER_ID)
     {
         s_shortcut_joker_count--;
     }
 
-    // TODO: Move to site of joker_destroy()?
-    joker_set_rollable(joker_object->joker->id, true);
+    JokerEffect* effect = NULL;
+    joker_get_score_effect(joker_object->joker, NULL, JOKER_EVENT_ON_JOKER_REMOVED, &effect);
+
     container_remove_at_idx(&s_owned_jokers_container, owned_joker_idx);
+
+    // Only return to the rollable pool if the player no longer owns any duplicate copy
+    if (!is_joker_owned(removed_id))
+    {
+        joker_set_rollable(removed_id, true);
+    }
 }
 
 int get_deck_top(void)

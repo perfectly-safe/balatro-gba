@@ -766,7 +766,7 @@ static u32 sinful_joker_effect(
 
     u32 effect_flags_ret = JOKER_EFFECT_FLAG_NONE;
 
-    if (scored_card->suit == sinful_suit)
+    if (card_suits_match(scored_card->suit, sinful_suit))
     {
         *joker_effect = &s_shared_joker_effect;
 
@@ -1819,6 +1819,9 @@ static u32 blueprint_brainstorm_joker_effect(
     // No need for this kind of init since these Jokers
     // will have their data copied when needed
     if (joker_event == JOKER_EVENT_ON_JOKER_CREATED ||
+        joker_event == JOKER_EVENT_ON_JOKER_ACQUIRED ||
+        joker_event == JOKER_EVENT_ON_JOKER_REMOVED || joker_event == JOKER_EVENT_ON_JOKER_SOLD ||
+        joker_event == JOKER_EVENT_ON_SHOP_REROLL ||
         joker_event == JOKER_EVENT_ON_HAND_SCORED_END || joker_event == JOKER_EVENT_ON_ROUND_END)
     {
         return effect_flags_ret;

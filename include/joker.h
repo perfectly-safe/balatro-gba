@@ -47,27 +47,34 @@ enum JokerEvent
     JOKER_EVENT_ON_CARD_SCORED_END, // Triggers after the card has finishd scoring (e.g. retrigger
                                     // Jokers)
     JOKER_EVENT_ON_CARD_HELD,       // Triggers when going through held cards
+    JOKER_EVENT_ON_CARD_HELD_END,   // Triggers after a held card finishes scoring (e.g. Mime)
     JOKER_EVENT_INDEPENDENT, // Joker will trigger normally, when Jokers are scored (e.g. base
                              // Joker)
     JOKER_EVENT_ON_HAND_SCORED_END, // Triggers when entire hand has finished scoring (e.g. food
                                     // Jokers)
-    JOKER_EVENT_ON_HAND_DISCARDED,  // Triggers when discarding a hand
-    JOKER_EVENT_ON_ROUND_END,       // Triggers at the end of the round (e.g. Rocket)
-    JOKER_EVENT_ON_BLIND_SELECTED,  // Triggers when selecting a blind (e.g. Dagger, Riff Raff,
-                                    // Madness..)
+    JOKER_EVENT_ON_HAND_DISCARDED,  // Triggers once when discarding a hand (e.g. Green Joker)
+    JOKER_EVENT_ON_CARD_DISCARDED,  // Triggers for each discarded card (e.g. Hit the Road)
+    JOKER_EVENT_ON_ROUND_END,       // Triggers at the end of the round (e.g. Rocket, Golden Joker)
+    JOKER_EVENT_ON_BLIND_SELECTED,  // Triggers when selecting a blind (e.g. Dagger, Burglar,
+                                    // Madness)
+    JOKER_EVENT_ON_SHOP_REROLL,     // Triggers when rerolling the shop (e.g. Flash Card)
+    JOKER_EVENT_ON_JOKER_ACQUIRED,  // Triggers on this Joker when added to owned Jokers
+    JOKER_EVENT_ON_JOKER_REMOVED,   // Triggers on this Joker when removed from owned Jokers
+    JOKER_EVENT_ON_JOKER_SOLD,      // Triggers on this Joker after it is sold (e.g. Invisible)
 };
 
 // These are flags that can be combined into a single u32 and returned by
 // JokerEffect functions to indicate which fields of the output JokerEffect are valid
 
-#define JOKER_EFFECT_FLAG_NONE      0
-#define JOKER_EFFECT_FLAG_CHIPS     (1 << 0)
-#define JOKER_EFFECT_FLAG_MULT      (1 << 1)
-#define JOKER_EFFECT_FLAG_XMULT     (1 << 2)
-#define JOKER_EFFECT_FLAG_MONEY     (1 << 3)
-#define JOKER_EFFECT_FLAG_RETRIGGER (1 << 4)
-#define JOKER_EFFECT_FLAG_EXPIRE    (1 << 5)
-#define JOKER_EFFECT_FLAG_MESSAGE   (1 << 6)
+#define JOKER_EFFECT_FLAG_NONE         0
+#define JOKER_EFFECT_FLAG_CHIPS        (1 << 0)
+#define JOKER_EFFECT_FLAG_MULT         (1 << 1)
+#define JOKER_EFFECT_FLAG_XMULT        (1 << 2)
+#define JOKER_EFFECT_FLAG_MONEY        (1 << 3)
+#define JOKER_EFFECT_FLAG_RETRIGGER    (1 << 4)
+#define JOKER_EFFECT_FLAG_EXPIRE       (1 << 5)
+#define JOKER_EFFECT_FLAG_MESSAGE      (1 << 6)
+#define JOKER_EFFECT_FLAG_XMULT_TENTHS (1 << 7)
 
 // Jokers in the game
 #define BASIC_JOKER_ID        0 // AKA "Joker" or "Jimbo"
@@ -78,7 +85,7 @@ enum JokerEvent
 #define FOUR_FINGERS_JOKER_ID 50
 #define BLUEPRINT_JOKER_ID    52
 
-typedef struct
+typedef struct Joker
 {
     u8 id; // Unique ID for the joker, used to identify different jokers
     u8 value;
@@ -101,6 +108,7 @@ typedef struct // These jokers are triggered after the played hand has finished 
     u32 chips;
     u32 mult;
     u32 xmult;
+    u32 xmult_tenths; // Fixed-point XMult in tenths (e.g. 15 = X1.5, 12 = X1.2)
     int money;
     bool retrigger; // Retrigger played hand (e.g. "Dusk" joker, even though on the wiki it says "On
                     // Scored" it makes more sense to have it here)
@@ -399,6 +407,32 @@ int joker_roll_id(enum JokerRarity joker_rarity, enum RngSequence key);
  * @param rollable true to make it rollable, false otherwise.
  */
 void joker_set_rollable(int joker_id, bool rollable);
+
+/**
+ * @brief Unlock a normally non-rollable Joker (e.g. Cavendish) in the shop for the rest of this
+ *        run and mark it rollable immediately unless currently banned or owned.
+ */
+void joker_unlock_in_shop(int joker_id);
+
+/**
+ * @brief Permanently ban a Joker (e.g. extinct Gros Michel) from the shop for the rest of this run.
+ */
+void joker_ban_in_shop(int joker_id);
+
+/**
+ * @brief Increment or decrement the active count of duplicate-joker sources (e.g. Showman).
+ */
+void joker_add_allow_duplicates_source(int delta);
+
+/**
+ * @brief Reset duplicate-joker source counter (called on new run init).
+ */
+void joker_reset_allow_duplicates_sources(void);
+
+/**
+ * @brief Returns true if duplicate Jokers are currently allowed to appear in shop rolls.
+ */
+bool joker_duplicates_allowed(void);
 
 /**
  * @brief Reset rollable jokers to include all jokers in the registry.

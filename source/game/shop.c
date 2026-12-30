@@ -584,6 +584,27 @@ static inline void shop_reroll(void)
 
     s_reroll_cost++;
     shop_print_reroll_cost();
+
+    // Notify owned Jokers of shop reroll (e.g. Flash Card)
+    ListItr owned_itr = list_itr_create(get_jokers_list());
+    JokerObject* owned_joker;
+    while ((owned_joker = list_itr_next(&owned_itr)))
+    {
+        if (owned_joker->joker != NULL)
+        {
+            JokerEffect* effect = NULL;
+            u32 flags = joker_get_score_effect(
+                owned_joker->joker,
+                NULL,
+                JOKER_EVENT_ON_SHOP_REROLL,
+                &effect
+            );
+            if (flags != JOKER_EFFECT_FLAG_NONE)
+            {
+                joker_object_shake(owned_joker, SFX_MULT);
+            }
+        }
+    }
 }
 
 /**

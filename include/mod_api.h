@@ -271,4 +271,110 @@ static inline bool mod_joker_refresh_gfx(JokerObject* joker_object, u8 new_sheet
     return joker_object_refresh_gfx(joker_object, new_sheet_idx);
 }
 
+/**
+ * @brief Returns true if @p joker is a copying Joker (Blueprint or Brainstorm).
+ *        Scaling / destructive Jokers should skip permanent state mutation when copied.
+ */
+static inline bool mod_is_copy_joker(const Joker* joker)
+{
+    return joker != NULL && (joker->id == BLUEPRINT_JOKER_ID || joker->id == BRAINSTORM_JOKER_ID);
+}
+
+/**
+ * @brief Unlock a normally non-rollable Joker in the shop for the rest of the current run.
+ */
+static inline void mod_unlock_joker_in_shop(int joker_id)
+{
+    joker_unlock_in_shop(joker_id);
+}
+
+/**
+ * @brief Permanently ban a Joker from appearing in the shop for the rest of the current run.
+ */
+static inline void mod_ban_joker_in_shop(int joker_id)
+{
+    joker_ban_in_shop(joker_id);
+}
+
+/**
+ * @brief Add or remove a duplicate-joker allowance source (e.g. Showman).
+ */
+static inline void mod_add_allow_duplicates_source(int delta)
+{
+    joker_add_allow_duplicates_source(delta);
+}
+
+/**
+ * @brief Add or remove a permanent base hand-size bonus (e.g. Juggler).
+ */
+static inline void mod_add_hand_size_bonus(int delta)
+{
+    game_add_hand_size_bonus(delta);
+}
+
+/**
+ * @brief Add or remove a smeared-suits source (Hearts==Diamonds, Spades==Clubs).
+ */
+static inline void mod_add_smeared_suits_source(int delta)
+{
+    game_add_smeared_suits_source(delta);
+}
+
+/**
+ * @brief Returns true if smeared suits are currently active.
+ */
+static inline bool mod_is_smeared_suits_active(void)
+{
+    return game_is_smeared_suits_active();
+}
+
+/**
+ * @brief Compare two card suits respecting smeared suits if active.
+ */
+static inline bool mod_card_suits_match(u8 suit_a, u8 suit_b)
+{
+    return card_suits_match(suit_a, suit_b);
+}
+
+/**
+ * @brief Destroy a random owned Joker other than @p excluded using @p rng_seq.
+ */
+static inline bool mod_destroy_random_other_joker(const Joker* excluded, enum RngSequence rng_seq)
+{
+    return game_destroy_random_other_joker(excluded, rng_seq);
+}
+
+/**
+ * @brief Duplicate a random owned Joker other than @p excluded (if a slot is free).
+ */
+static inline bool mod_duplicate_random_other_joker(const Joker* excluded, enum RngSequence rng_seq)
+{
+    return game_duplicate_random_other_joker(excluded, rng_seq);
+}
+
+/**
+ * @brief Return how many times @p hand_type has been played during the current round.
+ */
+static inline u32 mod_get_round_hand_played_count(enum HandType hand_type)
+{
+    return round_get_hand_played_count(hand_type);
+}
+
+/**
+ * @brief Returns true if the current played hand was tied for the run's most played poker hand
+ *        before it was counted.
+ */
+static inline bool mod_was_played_hand_most_played(void)
+{
+    return round_was_played_hand_most_played();
+}
+
+/**
+ * @brief Returns true if any Joker triggered ON_CARD_HELD on the current held card.
+ */
+static inline bool mod_did_held_card_trigger(void)
+{
+    return round_did_held_card_trigger();
+}
+
 #endif // MOD_API_H

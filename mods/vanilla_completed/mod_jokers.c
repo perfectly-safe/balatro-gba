@@ -1,0 +1,1206 @@
+/**
+ * @file mod_jokers.c
+ *
+ * @brief "Vanilla Completed" modpack — 21 vanilla Balatro Jokers (excluding Tarot, Planet,
+ *        Spectral, and Card Enhancement dependencies) with custom user-drawn pixel art.
+ *
+ * Build with: `make MODS=vanilla_completed` or `make MODS=all`
+ */
+#include "mod_api.h"
+#include "vc_joker_gfx26.h"
+#include "vc_joker_gfx27.h"
+#include "vc_joker_gfx28.h"
+#include "vc_joker_gfx29.h"
+#include "vc_joker_gfx30.h"
+#include "vc_joker_gfx31.h"
+#include "vc_joker_gfx32.h"
+#include "vc_joker_gfx33.h"
+#include "vc_joker_gfx34.h"
+#include "vc_joker_gfx35.h"
+#include "vc_joker_gfx50.h"
+
+MOD_DEFINE_PACK(
+    vanilla_completed,
+    "vanilla_completed",
+    "Vanilla Completed",
+    "Bin",
+    "1.0",
+    "21 vanilla Balatro Jokers with custom pixel art",
+    true
+);
+
+// Forward-declare Cavendish JokerInfo so Gros Michel can unlock it on extinction
+static const JokerInfo vc_02_cavendish_joker_info;
+
+static void format_xmult_tenths(char* buf, size_t buf_len, s32 tenths)
+{
+    if (tenths < 10)
+    {
+        tenths = 10;
+    }
+
+    s32 whole = tenths / 10;
+    s32 frac = tenths % 10;
+    if (frac == 0)
+    {
+        snprintf(buf, buf_len, "X%ld", (long)whole);
+    }
+    else
+    {
+        snprintf(buf, buf_len, "X%ld.%ld", (long)whole, (long)frac);
+    }
+}
+
+static int swashbuckler_sum_other_sell_values(const Joker* self)
+{
+    int total = 0;
+    List* jokers = get_jokers_list();
+    if (jokers == NULL)
+    {
+        return 0;
+    }
+
+    ListItr itr = list_itr_create(jokers);
+    JokerObject* obj;
+    while ((obj = list_itr_next(&itr)))
+    {
+        if (obj->joker != NULL && obj->joker != self)
+        {
+            int sell_val = joker_get_sell_value(obj->joker);
+            if (sell_val > 0)
+            {
+                total += sell_val;
+            }
+        }
+    }
+
+    return total;
+}
+
+/*******************************************************************************
+ * 1. Golden Joker (Common, $6) — Earn $4 at end of round
+ ******************************************************************************/
+MOD_DECLARE_DESC(vc_golden_joker_desc)
+{
+    (void)joker;
+    return mod_print_desc(
+        TTE_BLACK_TAG "Earn " TTE_YELLOW_TAG "$4" TTE_BLACK_TAG " at end of round",
+        dest_rect
+    );
+}
+
+MOD_DECLARE_EFFECT(vc_golden_joker_effect)
+{
+    (void)joker;
+    (void)scored_card;
+    MOD_SCORE_ON_EVENT_ONLY(JOKER_EVENT_ON_ROUND_END, joker_event);
+
+    JokerEffect* effect = mod_prepare_effect(joker_effect);
+    effect->money = 4;
+    return JOKER_EFFECT_FLAG_MONEY;
+}
+
+MOD_REGISTER_PACK_JOKER(
+    vanilla_completed,
+    vc_00_golden_joker,
+    "Golden Joker",
+    COMMON_JOKER,
+    6,
+    vc_joker_gfx26Tiles,
+    vc_joker_gfx26Pal,
+    0,
+    vc_golden_joker_desc,
+    vc_golden_joker_effect
+);
+
+/*******************************************************************************
+ * 2. Gros Michel (Common, $5) — +15 Mult; 1 in 6 chance destroyed at round end
+ ******************************************************************************/
+MOD_DECLARE_DESC(vc_gros_michel_desc)
+{
+    (void)joker;
+    return mod_print_desc(
+        TTE_RED_TAG "+15 " TTE_BLACK_TAG "Mult\n" TTE_GREEN_TAG "1 in 6" TTE_BLACK_TAG
+                    " chance destroyed at end of round",
+        dest_rect
+    );
+}
+
+MOD_DECLARE_EFFECT(vc_gros_michel_effect)
+{
+    (void)scored_card;
+
+    if (joker_event == JOKER_EVENT_INDEPENDENT)
+    {
+        JokerEffect* effect = mod_prepare_effect(joker_effect);
+        effect->mult = 15;
+        return JOKER_EFFECT_FLAG_MULT;
+    }
+
+    if (joker_event == JOKER_EVENT_ON_ROUND_END)
+    {
+        JokerEffect* effect = mod_prepare_effect(joker_effect);
+        if (rng_get_u32(RNG_SEQ_MOD_JOKERS) % 6 == 0)
+        {
+            mod_ban_joker_in_shop(joker->id);
+            int cavendish_id = mod_find_joker_id_by_info(&vc_02_cavendish_joker_info);
+            if (cavendish_id != UNDEFINED)
+            {
+                mod_unlock_joker_in_shop(cavendish_id);
+            }
+            effect->expire = true;
+            effect->message = "Extinct!";
+            return JOKER_EFFECT_FLAG_EXPIRE | JOKER_EFFECT_FLAG_MESSAGE;
+        }
+
+        effect->message = "Safe!";
+        return JOKER_EFFECT_FLAG_MESSAGE;
+    }
+
+    return JOKER_EFFECT_FLAG_NONE;
+}
+
+MOD_REGISTER_PACK_JOKER(
+    vanilla_completed,
+    vc_01_gros_michel,
+    "Gros Michel",
+    COMMON_JOKER,
+    5,
+    vc_joker_gfx26Tiles,
+    vc_joker_gfx26Pal,
+    1,
+    vc_gros_michel_desc,
+    vc_gros_michel_effect
+);
+
+/*******************************************************************************
+ * 3. Cavendish (Common, $4) — X3 Mult; 1 in 1000 chance destroyed at round end
+ *    Locked in shop until Gros Michel goes extinct during the current run.
+ ******************************************************************************/
+MOD_DECLARE_DESC(vc_cavendish_desc)
+{
+    (void)joker;
+    return mod_print_desc(
+        TTE_RED_TAG "X3 " TTE_BLACK_TAG "Mult\n" TTE_GREEN_TAG "1 in 1000" TTE_BLACK_TAG
+                    " chance destroyed at end of round",
+        dest_rect
+    );
+}
+
+MOD_DECLARE_EFFECT(vc_cavendish_effect)
+{
+    (void)joker;
+    (void)scored_card;
+
+    if (joker_event == JOKER_EVENT_INDEPENDENT)
+    {
+        JokerEffect* effect = mod_prepare_effect(joker_effect);
+        effect->xmult = 3;
+        return JOKER_EFFECT_FLAG_XMULT;
+    }
+
+    if (joker_event == JOKER_EVENT_ON_ROUND_END)
+    {
+        JokerEffect* effect = mod_prepare_effect(joker_effect);
+        if (rng_get_u32(RNG_SEQ_MOD_JOKERS) % 1000 == 0)
+        {
+            effect->expire = true;
+            effect->message = "Extinct!";
+            return JOKER_EFFECT_FLAG_EXPIRE | JOKER_EFFECT_FLAG_MESSAGE;
+        }
+
+        effect->message = "Safe!";
+        return JOKER_EFFECT_FLAG_MESSAGE;
+    }
+
+    return JOKER_EFFECT_FLAG_NONE;
+}
+
+MOD_REGISTER_PACK_JOKER_EX(
+    vanilla_completed,
+    vc_02_cavendish,
+    "Cavendish",
+    COMMON_JOKER,
+    4,
+    false,
+    false,
+    vc_joker_gfx27Tiles,
+    vc_joker_gfx27Pal,
+    0,
+    vc_cavendish_desc,
+    vc_cavendish_effect
+);
+
+/*******************************************************************************
+ * 4. Supernova (Common, $5) — Adds times poker hand has been played this run
+ ******************************************************************************/
+MOD_DECLARE_DESC(vc_supernova_desc)
+{
+    (void)joker;
+    return mod_print_desc(
+        TTE_BLACK_TAG "Adds the number of times " TTE_YELLOW_TAG "poker hand" TTE_BLACK_TAG
+                      " has been played this run to " TTE_RED_TAG "Mult",
+        dest_rect
+    );
+}
+
+MOD_DECLARE_EFFECT(vc_supernova_effect)
+{
+    (void)joker;
+    (void)scored_card;
+    MOD_SCORE_ON_EVENT_ONLY(JOKER_EVENT_INDEPENDENT, joker_event);
+
+    int hand_idx = (int)get_hand_type() - 1;
+    if (hand_idx < 0 || hand_idx >= HAND_TYPE_MAX)
+    {
+        return JOKER_EFFECT_FLAG_NONE;
+    }
+
+    u32 times_played = g_game_vars.nb_played_hands[hand_idx];
+    if (times_played == 0)
+    {
+        return JOKER_EFFECT_FLAG_NONE;
+    }
+
+    JokerEffect* effect = mod_prepare_effect(joker_effect);
+    effect->mult = times_played;
+    return JOKER_EFFECT_FLAG_MULT;
+}
+
+MOD_REGISTER_PACK_JOKER(
+    vanilla_completed,
+    vc_03_supernova,
+    "Supernova",
+    COMMON_JOKER,
+    5,
+    vc_joker_gfx27Tiles,
+    vc_joker_gfx27Pal,
+    1,
+    vc_supernova_desc,
+    vc_supernova_effect
+);
+
+/*******************************************************************************
+ * 5. Green Joker (Common, $4) — +1 Mult per hand played, -1 Mult per discard
+ ******************************************************************************/
+MOD_DECLARE_DESC(vc_green_joker_desc)
+{
+    char desc[256];
+    snprintf(
+        desc,
+        sizeof(desc),
+        TTE_RED_TAG "+1 " TTE_BLACK_TAG "Mult per hand played, " TTE_RED_TAG "-1 " TTE_BLACK_TAG
+                    "Mult per discard\n(Currently " TTE_RED_TAG "+%ld " TTE_BLACK_TAG "Mult)",
+        (long)joker->persistent_state
+    );
+    return mod_print_desc(desc, dest_rect);
+}
+
+MOD_DECLARE_EFFECT(vc_green_joker_effect)
+{
+    (void)scored_card;
+
+    if (joker_event == JOKER_EVENT_ON_HAND_PLAYED)
+    {
+        if (mod_is_copy_joker(joker))
+        {
+            return JOKER_EFFECT_FLAG_NONE;
+        }
+        joker->persistent_state++;
+        JokerEffect* effect = mod_prepare_effect(joker_effect);
+        effect->message = "+1 Mult";
+        return JOKER_EFFECT_FLAG_MESSAGE;
+    }
+
+    if (joker_event == JOKER_EVENT_ON_HAND_DISCARDED)
+    {
+        if (mod_is_copy_joker(joker) || joker->persistent_state <= 0)
+        {
+            return JOKER_EFFECT_FLAG_NONE;
+        }
+        joker->persistent_state--;
+        JokerEffect* effect = mod_prepare_effect(joker_effect);
+        effect->message = "-1 Mult";
+        return JOKER_EFFECT_FLAG_MESSAGE;
+    }
+
+    if (joker_event == JOKER_EVENT_INDEPENDENT && joker->persistent_state > 0)
+    {
+        JokerEffect* effect = mod_prepare_effect(joker_effect);
+        effect->mult = (u32)joker->persistent_state;
+        return JOKER_EFFECT_FLAG_MULT;
+    }
+
+    return JOKER_EFFECT_FLAG_NONE;
+}
+
+MOD_REGISTER_PACK_JOKER(
+    vanilla_completed,
+    vc_04_green_joker,
+    "Green Joker",
+    COMMON_JOKER,
+    4,
+    vc_joker_gfx28Tiles,
+    vc_joker_gfx28Pal,
+    0,
+    vc_green_joker_desc,
+    vc_green_joker_effect
+);
+
+/*******************************************************************************
+ * 6. Square Joker (Common, $4) — Gains +4 Chips if played hand has 4 cards
+ ******************************************************************************/
+MOD_DECLARE_DESC(vc_square_joker_desc)
+{
+    char desc[256];
+    snprintf(
+        desc,
+        sizeof(desc),
+        TTE_BLACK_TAG "Gains " TTE_BLUE_TAG "+4 " TTE_BLACK_TAG
+                      "Chips if played hand has exactly " TTE_YELLOW_TAG "4" TTE_BLACK_TAG
+                      " cards\n(Currently " TTE_BLUE_TAG "+%ld " TTE_BLACK_TAG "Chips)",
+        (long)joker->persistent_state
+    );
+    return mod_print_desc(desc, dest_rect);
+}
+
+MOD_DECLARE_EFFECT(vc_square_joker_effect)
+{
+    (void)scored_card;
+
+    if (joker_event == JOKER_EVENT_ON_HAND_PLAYED)
+    {
+        if (!mod_is_copy_joker(joker) && get_played_size() == 4)
+        {
+            joker->persistent_state += 4;
+            JokerEffect* effect = mod_prepare_effect(joker_effect);
+            effect->message = "+4 Chips";
+            return JOKER_EFFECT_FLAG_MESSAGE;
+        }
+        return JOKER_EFFECT_FLAG_NONE;
+    }
+
+    if (joker_event == JOKER_EVENT_INDEPENDENT && joker->persistent_state > 0)
+    {
+        JokerEffect* effect = mod_prepare_effect(joker_effect);
+        effect->chips = (u32)joker->persistent_state;
+        return JOKER_EFFECT_FLAG_CHIPS;
+    }
+
+    return JOKER_EFFECT_FLAG_NONE;
+}
+
+MOD_REGISTER_PACK_JOKER(
+    vanilla_completed,
+    vc_05_square_joker,
+    "Square Joker",
+    COMMON_JOKER,
+    4,
+    vc_joker_gfx28Tiles,
+    vc_joker_gfx28Pal,
+    1,
+    vc_square_joker_desc,
+    vc_square_joker_effect
+);
+
+/*******************************************************************************
+ * 7. Smeared Joker (Uncommon, $7) — Hearts/Diamonds and Spades/Clubs match
+ ******************************************************************************/
+MOD_DECLARE_DESC(vc_smeared_joker_desc)
+{
+    (void)joker;
+    return mod_print_desc(
+        TTE_RED_TAG "Hearts" TTE_BLACK_TAG " and " TTE_YELLOW_TAG "Diamonds" TTE_BLACK_TAG
+                    " count as same suit, " TTE_DARK_BLUE_TAG "Spades" TTE_BLACK_TAG
+                    " and " TTE_DARK_GREEN_TAG "Clubs" TTE_BLACK_TAG " count as same suit",
+        dest_rect
+    );
+}
+
+MOD_DECLARE_EFFECT(vc_smeared_joker_effect)
+{
+    (void)joker;
+    (void)scored_card;
+    (void)joker_effect;
+
+    if (joker_event == JOKER_EVENT_ON_JOKER_ACQUIRED)
+    {
+        mod_add_smeared_suits_source(1);
+    }
+    else if (joker_event == JOKER_EVENT_ON_JOKER_REMOVED)
+    {
+        mod_add_smeared_suits_source(-1);
+    }
+
+    return JOKER_EFFECT_FLAG_NONE;
+}
+
+MOD_REGISTER_PACK_JOKER(
+    vanilla_completed,
+    vc_06_smeared_joker,
+    "Smeared Joker",
+    UNCOMMON_JOKER,
+    7,
+    vc_joker_gfx29Tiles,
+    vc_joker_gfx29Pal,
+    0,
+    vc_smeared_joker_desc,
+    vc_smeared_joker_effect
+);
+
+/*******************************************************************************
+ * 8. Flash Card (Uncommon, $5) — Gains +2 Mult per reroll in the shop
+ ******************************************************************************/
+MOD_DECLARE_DESC(vc_flash_card_desc)
+{
+    char desc[256];
+    snprintf(
+        desc,
+        sizeof(desc),
+        TTE_BLACK_TAG "Gains " TTE_RED_TAG "+2 " TTE_BLACK_TAG
+                      "Mult per reroll in the shop\n(Currently " TTE_RED_TAG "+%ld " TTE_BLACK_TAG
+                      "Mult)",
+        (long)joker->persistent_state
+    );
+    return mod_print_desc(desc, dest_rect);
+}
+
+MOD_DECLARE_EFFECT(vc_flash_card_effect)
+{
+    (void)scored_card;
+
+    if (joker_event == JOKER_EVENT_ON_SHOP_REROLL)
+    {
+        if (mod_is_copy_joker(joker))
+        {
+            return JOKER_EFFECT_FLAG_NONE;
+        }
+        joker->persistent_state += 2;
+        JokerEffect* effect = mod_prepare_effect(joker_effect);
+        effect->message = "+2 Mult";
+        return JOKER_EFFECT_FLAG_MESSAGE;
+    }
+
+    if (joker_event == JOKER_EVENT_INDEPENDENT && joker->persistent_state > 0)
+    {
+        JokerEffect* effect = mod_prepare_effect(joker_effect);
+        effect->mult = (u32)joker->persistent_state;
+        return JOKER_EFFECT_FLAG_MULT;
+    }
+
+    return JOKER_EFFECT_FLAG_NONE;
+}
+
+MOD_REGISTER_PACK_JOKER(
+    vanilla_completed,
+    vc_07_flash_card,
+    "Flash Card",
+    UNCOMMON_JOKER,
+    5,
+    vc_joker_gfx29Tiles,
+    vc_joker_gfx29Pal,
+    1,
+    vc_flash_card_desc,
+    vc_flash_card_effect
+);
+
+/*******************************************************************************
+ * 9. Card Sharp (Uncommon, $6) — X3 Mult if hand already played this round
+ ******************************************************************************/
+MOD_DECLARE_DESC(vc_card_sharp_desc)
+{
+    (void)joker;
+    return mod_print_desc(
+        TTE_RED_TAG "X3 " TTE_BLACK_TAG "Mult if played " TTE_YELLOW_TAG "poker hand" TTE_BLACK_TAG
+                    " has already been played this round",
+        dest_rect
+    );
+}
+
+MOD_DECLARE_EFFECT(vc_card_sharp_effect)
+{
+    (void)joker;
+    (void)scored_card;
+    MOD_SCORE_ON_EVENT_ONLY(JOKER_EVENT_INDEPENDENT, joker_event);
+
+    if (mod_get_round_hand_played_count(get_hand_type()) >= 2)
+    {
+        JokerEffect* effect = mod_prepare_effect(joker_effect);
+        effect->xmult = 3;
+        return JOKER_EFFECT_FLAG_XMULT;
+    }
+
+    return JOKER_EFFECT_FLAG_NONE;
+}
+
+MOD_REGISTER_PACK_JOKER(
+    vanilla_completed,
+    vc_08_card_sharp,
+    "Card Sharp",
+    UNCOMMON_JOKER,
+    6,
+    vc_joker_gfx30Tiles,
+    vc_joker_gfx30Pal,
+    0,
+    vc_card_sharp_desc,
+    vc_card_sharp_effect
+);
+
+/*******************************************************************************
+ * 10. Hit the Road (Rare, $8) — Gains X0.5 Mult per Jack discarded this round
+ ******************************************************************************/
+MOD_DECLARE_DESC(vc_hit_the_road_desc)
+{
+    char xmult_str[16];
+    char desc[256];
+    format_xmult_tenths(xmult_str, sizeof(xmult_str), 10 + joker->persistent_state);
+    snprintf(
+        desc,
+        sizeof(desc),
+        TTE_BLACK_TAG "Gains " TTE_RED_TAG "X0.5 " TTE_BLACK_TAG "Mult per " TTE_YELLOW_TAG
+                      "Jack" TTE_BLACK_TAG " discarded this round\n(Currently " TTE_RED_TAG
+                      "%s " TTE_BLACK_TAG "Mult)",
+        xmult_str
+    );
+    return mod_print_desc(desc, dest_rect);
+}
+
+MOD_DECLARE_EFFECT(vc_hit_the_road_effect)
+{
+    if (joker_event == JOKER_EVENT_ON_CARD_DISCARDED && scored_card != NULL)
+    {
+        if (!mod_is_copy_joker(joker) && scored_card->rank == JACK)
+        {
+            joker->persistent_state += 5;
+            JokerEffect* effect = mod_prepare_effect(joker_effect);
+            effect->message = "+X0.5";
+            return JOKER_EFFECT_FLAG_MESSAGE;
+        }
+        return JOKER_EFFECT_FLAG_NONE;
+    }
+
+    if (joker_event == JOKER_EVENT_INDEPENDENT && joker->persistent_state > 0)
+    {
+        JokerEffect* effect = mod_prepare_effect(joker_effect);
+        effect->xmult_tenths = (u32)(10 + joker->persistent_state);
+        return JOKER_EFFECT_FLAG_XMULT_TENTHS;
+    }
+
+    if (joker_event == JOKER_EVENT_ON_ROUND_END && joker->persistent_state > 0)
+    {
+        joker->persistent_state = 0;
+        JokerEffect* effect = mod_prepare_effect(joker_effect);
+        effect->message = "Reset!";
+        return JOKER_EFFECT_FLAG_MESSAGE;
+    }
+
+    return JOKER_EFFECT_FLAG_NONE;
+}
+
+MOD_REGISTER_PACK_JOKER(
+    vanilla_completed,
+    vc_09_hit_the_road,
+    "Hit the Road",
+    RARE_JOKER,
+    8,
+    vc_joker_gfx30Tiles,
+    vc_joker_gfx30Pal,
+    1,
+    vc_hit_the_road_desc,
+    vc_hit_the_road_effect
+);
+
+/*******************************************************************************
+ * 11. Mime (Uncommon, $5) — Retrigger all card held in hand abilities
+ ******************************************************************************/
+MOD_DECLARE_DESC(vc_mime_desc)
+{
+    (void)joker;
+    return mod_print_desc(
+        TTE_BLACK_TAG "Retrigger all card " TTE_YELLOW_TAG "held in hand" TTE_BLACK_TAG
+                      " abilities",
+        dest_rect
+    );
+}
+
+MOD_DECLARE_EFFECT(vc_mime_effect)
+{
+    (void)scored_card;
+
+    if (joker_event == JOKER_EVENT_ON_HAND_PLAYED)
+    {
+        // Held cards iterate downward from hand_top to 0, so initialize strictly above max index
+        joker->scoring_state = MAX_HAND_SIZE;
+        return JOKER_EFFECT_FLAG_NONE;
+    }
+
+    if (joker_event == JOKER_EVENT_ON_CARD_HELD_END)
+    {
+        int held_idx = get_scored_card_index();
+        if (mod_did_held_card_trigger() && joker->scoring_state > held_idx)
+        {
+            joker->scoring_state = held_idx;
+            JokerEffect* effect = mod_prepare_effect(joker_effect);
+            effect->retrigger = true;
+            effect->message = "Again!";
+            return JOKER_EFFECT_FLAG_RETRIGGER | JOKER_EFFECT_FLAG_MESSAGE;
+        }
+    }
+
+    return JOKER_EFFECT_FLAG_NONE;
+}
+
+MOD_REGISTER_PACK_JOKER(
+    vanilla_completed,
+    vc_10_mime,
+    "Mime",
+    UNCOMMON_JOKER,
+    5,
+    vc_joker_gfx31Tiles,
+    vc_joker_gfx31Pal,
+    0,
+    vc_mime_desc,
+    vc_mime_effect
+);
+
+/*******************************************************************************
+ * 12. Baron (Rare, $8) — Each King held in hand gives X1.5 Mult
+ ******************************************************************************/
+MOD_DECLARE_DESC(vc_baron_desc)
+{
+    (void)joker;
+    return mod_print_desc(
+        TTE_BLACK_TAG "Each " TTE_YELLOW_TAG "King" TTE_BLACK_TAG " held in hand gives " TTE_RED_TAG
+                      "X1.5 " TTE_BLACK_TAG "Mult",
+        dest_rect
+    );
+}
+
+MOD_DECLARE_EFFECT(vc_baron_effect)
+{
+    (void)joker;
+    MOD_SCORE_ON_EVENT_ONLY_WITH_CARD(scored_card, JOKER_EVENT_ON_CARD_HELD, joker_event);
+
+    if (scored_card->rank == KING)
+    {
+        JokerEffect* effect = mod_prepare_effect(joker_effect);
+        effect->xmult_tenths = 15;
+        return JOKER_EFFECT_FLAG_XMULT_TENTHS;
+    }
+
+    return JOKER_EFFECT_FLAG_NONE;
+}
+
+MOD_REGISTER_PACK_JOKER(
+    vanilla_completed,
+    vc_11_baron,
+    "Baron",
+    RARE_JOKER,
+    8,
+    vc_joker_gfx31Tiles,
+    vc_joker_gfx31Pal,
+    1,
+    vc_baron_desc,
+    vc_baron_effect
+);
+
+/*******************************************************************************
+ * 13. Wee Joker (Rare, $8) — Gains +8 Chips when each played 2 is scored
+ *     (Note: frame [0] of vc_joker_gfx32 is Shoot the Moon, already upstream #17)
+ ******************************************************************************/
+MOD_DECLARE_DESC(vc_wee_joker_desc)
+{
+    char desc[256];
+    snprintf(
+        desc,
+        sizeof(desc),
+        TTE_BLACK_TAG "Gains " TTE_BLUE_TAG "+8 " TTE_BLACK_TAG
+                      "Chips when each played " TTE_YELLOW_TAG "2" TTE_BLACK_TAG
+                      " is scored\n(Currently " TTE_BLUE_TAG "+%ld " TTE_BLACK_TAG "Chips)",
+        (long)joker->persistent_state
+    );
+    return mod_print_desc(desc, dest_rect);
+}
+
+MOD_DECLARE_EFFECT(vc_wee_joker_effect)
+{
+    if (joker_event == JOKER_EVENT_ON_CARD_SCORED && scored_card != NULL)
+    {
+        if (!mod_is_copy_joker(joker) && scored_card->rank == TWO)
+        {
+            joker->persistent_state += 8;
+            JokerEffect* effect = mod_prepare_effect(joker_effect);
+            effect->message = "+8 Chips";
+            return JOKER_EFFECT_FLAG_MESSAGE;
+        }
+        return JOKER_EFFECT_FLAG_NONE;
+    }
+
+    if (joker_event == JOKER_EVENT_INDEPENDENT && joker->persistent_state > 0)
+    {
+        JokerEffect* effect = mod_prepare_effect(joker_effect);
+        effect->chips = (u32)joker->persistent_state;
+        return JOKER_EFFECT_FLAG_CHIPS;
+    }
+
+    return JOKER_EFFECT_FLAG_NONE;
+}
+
+MOD_REGISTER_PACK_JOKER(
+    vanilla_completed,
+    vc_12_wee_joker,
+    "Wee Joker",
+    RARE_JOKER,
+    8,
+    vc_joker_gfx32Tiles,
+    vc_joker_gfx32Pal,
+    1,
+    vc_wee_joker_desc,
+    vc_wee_joker_effect
+);
+
+/*******************************************************************************
+ * 14. Invisible Joker (Rare, $8) — After 2 rounds, sell to duplicate a Joker
+ ******************************************************************************/
+MOD_DECLARE_DESC(vc_invisible_joker_desc)
+{
+    char desc[256];
+    s32 rounds = joker->persistent_state;
+    if (rounds > 2)
+    {
+        rounds = 2;
+    }
+    snprintf(
+        desc,
+        sizeof(desc),
+        TTE_BLACK_TAG "After " TTE_YELLOW_TAG "2" TTE_BLACK_TAG
+                      " rounds, sell this card to Duplicate a random " TTE_YELLOW_TAG
+                      "Joker" TTE_BLACK_TAG "\n(Currently " TTE_YELLOW_TAG "%ld/2" TTE_BLACK_TAG
+                      ")",
+        (long)rounds
+    );
+    return mod_print_desc(desc, dest_rect);
+}
+
+MOD_DECLARE_EFFECT(vc_invisible_joker_effect)
+{
+    (void)scored_card;
+
+    if (joker_event == JOKER_EVENT_ON_ROUND_END)
+    {
+        if (joker->persistent_state < 2)
+        {
+            joker->persistent_state++;
+            JokerEffect* effect = mod_prepare_effect(joker_effect);
+            effect->message = (joker->persistent_state >= 2) ? "Active!" : "1/2";
+            return JOKER_EFFECT_FLAG_MESSAGE;
+        }
+        return JOKER_EFFECT_FLAG_NONE;
+    }
+
+    if (joker_event == JOKER_EVENT_ON_JOKER_SOLD && joker->persistent_state >= 2)
+    {
+        mod_duplicate_random_other_joker(joker, RNG_SEQ_MOD_JOKERS);
+    }
+
+    return JOKER_EFFECT_FLAG_NONE;
+}
+
+MOD_REGISTER_PACK_JOKER(
+    vanilla_completed,
+    vc_13_invisible_joker,
+    "Invisible Joker",
+    RARE_JOKER,
+    8,
+    vc_joker_gfx33Tiles,
+    vc_joker_gfx33Pal,
+    0,
+    vc_invisible_joker_desc,
+    vc_invisible_joker_effect
+);
+
+/*******************************************************************************
+ * 15. Runner (Common, $5) — Gains +15 Chips if played hand contains a Straight
+ ******************************************************************************/
+MOD_DECLARE_DESC(vc_runner_desc)
+{
+    char desc[256];
+    snprintf(
+        desc,
+        sizeof(desc),
+        TTE_BLACK_TAG "Gains " TTE_BLUE_TAG "+15 " TTE_BLACK_TAG
+                      "Chips if played hand contains a " TTE_YELLOW_TAG "Straight" TTE_BLACK_TAG
+                      "\n(Currently " TTE_BLUE_TAG "+%ld " TTE_BLACK_TAG "Chips)",
+        (long)joker->persistent_state
+    );
+    return mod_print_desc(desc, dest_rect);
+}
+
+MOD_DECLARE_EFFECT(vc_runner_effect)
+{
+    (void)scored_card;
+
+    if (joker_event == JOKER_EVENT_ON_HAND_PLAYED)
+    {
+        if (!mod_is_copy_joker(joker) && get_contained_hands()->STRAIGHT)
+        {
+            joker->persistent_state += 15;
+            JokerEffect* effect = mod_prepare_effect(joker_effect);
+            effect->message = "+15 Chips";
+            return JOKER_EFFECT_FLAG_MESSAGE;
+        }
+        return JOKER_EFFECT_FLAG_NONE;
+    }
+
+    if (joker_event == JOKER_EVENT_INDEPENDENT && joker->persistent_state > 0)
+    {
+        JokerEffect* effect = mod_prepare_effect(joker_effect);
+        effect->chips = (u32)joker->persistent_state;
+        return JOKER_EFFECT_FLAG_CHIPS;
+    }
+
+    return JOKER_EFFECT_FLAG_NONE;
+}
+
+MOD_REGISTER_PACK_JOKER(
+    vanilla_completed,
+    vc_14_runner,
+    "Runner",
+    COMMON_JOKER,
+    5,
+    vc_joker_gfx33Tiles,
+    vc_joker_gfx33Pal,
+    1,
+    vc_runner_desc,
+    vc_runner_effect
+);
+
+/*******************************************************************************
+ * 16. Burglar (Uncommon, $6) — On Blind select: +3 Hands, lose all discards
+ ******************************************************************************/
+MOD_DECLARE_DESC(vc_burglar_desc)
+{
+    (void)joker;
+    return mod_print_desc(
+        TTE_BLACK_TAG "When " TTE_YELLOW_TAG "Blind" TTE_BLACK_TAG
+                      " is selected, gain " TTE_BLUE_TAG "+3 " TTE_BLACK_TAG
+                      "Hands and lose all " TTE_RED_TAG "discards",
+        dest_rect
+    );
+}
+
+MOD_DECLARE_EFFECT(vc_burglar_effect)
+{
+    (void)joker;
+    (void)scored_card;
+    MOD_SCORE_ON_EVENT_ONLY(JOKER_EVENT_ON_BLIND_SELECTED, joker_event);
+
+    g_game_vars.hands += 3;
+    g_game_vars.discards = 0;
+    display_hands();
+    display_discards();
+
+    JokerEffect* effect = mod_prepare_effect(joker_effect);
+    effect->message = "+3 Hands";
+    return JOKER_EFFECT_FLAG_MESSAGE;
+}
+
+MOD_REGISTER_PACK_JOKER(
+    vanilla_completed,
+    vc_15_burglar,
+    "Burglar",
+    UNCOMMON_JOKER,
+    6,
+    vc_joker_gfx34Tiles,
+    vc_joker_gfx34Pal,
+    0,
+    vc_burglar_desc,
+    vc_burglar_effect
+);
+
+/*******************************************************************************
+ * 17. Swashbuckler (Common, $4) — Adds sell value of all other Jokers to Mult
+ ******************************************************************************/
+MOD_DECLARE_DESC(vc_swashbuckler_desc)
+{
+    char desc[256];
+    int bonus = swashbuckler_sum_other_sell_values(joker);
+    snprintf(
+        desc,
+        sizeof(desc),
+        TTE_BLACK_TAG "Adds sell value of all other owned " TTE_YELLOW_TAG "Jokers" TTE_BLACK_TAG
+                      " to Mult\n(Currently " TTE_RED_TAG "+%d " TTE_BLACK_TAG "Mult)",
+        bonus
+    );
+    return mod_print_desc(desc, dest_rect);
+}
+
+MOD_DECLARE_EFFECT(vc_swashbuckler_effect)
+{
+    (void)scored_card;
+    MOD_SCORE_ON_EVENT_ONLY(JOKER_EVENT_INDEPENDENT, joker_event);
+
+    int bonus = swashbuckler_sum_other_sell_values(joker);
+    if (bonus <= 0)
+    {
+        return JOKER_EFFECT_FLAG_NONE;
+    }
+
+    JokerEffect* effect = mod_prepare_effect(joker_effect);
+    effect->mult = (u32)bonus;
+    return JOKER_EFFECT_FLAG_MULT;
+}
+
+MOD_REGISTER_PACK_JOKER(
+    vanilla_completed,
+    vc_16_swashbuckler,
+    "Swashbuckler",
+    COMMON_JOKER,
+    4,
+    vc_joker_gfx34Tiles,
+    vc_joker_gfx34Pal,
+    1,
+    vc_swashbuckler_desc,
+    vc_swashbuckler_effect
+);
+
+/*******************************************************************************
+ * 18. Juggler (Common, $4) — +1 hand size
+ ******************************************************************************/
+MOD_DECLARE_DESC(vc_juggler_desc)
+{
+    (void)joker;
+    return mod_print_desc(TTE_YELLOW_TAG "+1 " TTE_BLACK_TAG "hand size", dest_rect);
+}
+
+MOD_DECLARE_EFFECT(vc_juggler_effect)
+{
+    (void)joker;
+    (void)scored_card;
+    (void)joker_effect;
+
+    if (joker_event == JOKER_EVENT_ON_JOKER_ACQUIRED)
+    {
+        mod_add_hand_size_bonus(1);
+    }
+    else if (joker_event == JOKER_EVENT_ON_JOKER_REMOVED)
+    {
+        mod_add_hand_size_bonus(-1);
+    }
+
+    return JOKER_EFFECT_FLAG_NONE;
+}
+
+MOD_REGISTER_PACK_JOKER(
+    vanilla_completed,
+    vc_17_juggler,
+    "Juggler",
+    COMMON_JOKER,
+    4,
+    vc_joker_gfx35Tiles,
+    vc_joker_gfx35Pal,
+    0,
+    vc_juggler_desc,
+    vc_juggler_effect
+);
+
+/*******************************************************************************
+ * 19. Madness (Uncommon, $7) — On Small/Big Blind: +X0.5 Mult & destroy a Joker
+ ******************************************************************************/
+MOD_DECLARE_DESC(vc_madness_desc)
+{
+    char xmult_str[16];
+    char desc[256];
+    s32 tenths = (joker->persistent_state >= 10) ? joker->persistent_state : 10;
+    format_xmult_tenths(xmult_str, sizeof(xmult_str), tenths);
+    snprintf(
+        desc,
+        sizeof(desc),
+        TTE_BLACK_TAG "On Small or Big Blind, gain " TTE_RED_TAG "X0.5 " TTE_BLACK_TAG
+                      "Mult and destroy a random " TTE_YELLOW_TAG "Joker" TTE_BLACK_TAG
+                      "\n(Currently " TTE_RED_TAG "%s" TTE_BLACK_TAG ")",
+        xmult_str
+    );
+    return mod_print_desc(desc, dest_rect);
+}
+
+MOD_DECLARE_EFFECT(vc_madness_effect)
+{
+    (void)scored_card;
+
+    if (joker_event == JOKER_EVENT_ON_JOKER_CREATED)
+    {
+        joker->persistent_state = 10; // X1.0 in tenths
+        return JOKER_EFFECT_FLAG_NONE;
+    }
+
+    if (joker_event == JOKER_EVENT_ON_BLIND_SELECTED)
+    {
+        if (mod_is_copy_joker(joker))
+        {
+            return JOKER_EFFECT_FLAG_NONE;
+        }
+        if (g_game_vars.current_blind == BLIND_TYPE_SMALL ||
+            g_game_vars.current_blind == BLIND_TYPE_BIG)
+        {
+            if (joker->persistent_state < 10)
+            {
+                joker->persistent_state = 10;
+            }
+            joker->persistent_state += 5;
+            mod_destroy_random_other_joker(joker, RNG_SEQ_MOD_JOKERS);
+
+            JokerEffect* effect = mod_prepare_effect(joker_effect);
+            effect->message = "+X0.5";
+            return JOKER_EFFECT_FLAG_MESSAGE;
+        }
+        return JOKER_EFFECT_FLAG_NONE;
+    }
+
+    if (joker_event == JOKER_EVENT_INDEPENDENT && joker->persistent_state > 10)
+    {
+        JokerEffect* effect = mod_prepare_effect(joker_effect);
+        effect->xmult_tenths = (u32)joker->persistent_state;
+        return JOKER_EFFECT_FLAG_XMULT_TENTHS;
+    }
+
+    return JOKER_EFFECT_FLAG_NONE;
+}
+
+MOD_REGISTER_PACK_JOKER(
+    vanilla_completed,
+    vc_18_madness,
+    "Madness",
+    UNCOMMON_JOKER,
+    7,
+    vc_joker_gfx35Tiles,
+    vc_joker_gfx35Pal,
+    1,
+    vc_madness_desc,
+    vc_madness_effect
+);
+
+/*******************************************************************************
+ * 20. Showman (Uncommon, $5) — Joker cards may appear multiple times
+ ******************************************************************************/
+MOD_DECLARE_DESC(vc_showman_desc)
+{
+    (void)joker;
+    return mod_print_desc(
+        TTE_YELLOW_TAG "Joker" TTE_BLACK_TAG " cards may appear multiple times",
+        dest_rect
+    );
+}
+
+MOD_DECLARE_EFFECT(vc_showman_effect)
+{
+    (void)joker;
+    (void)scored_card;
+    (void)joker_effect;
+
+    if (joker_event == JOKER_EVENT_ON_JOKER_ACQUIRED)
+    {
+        mod_add_allow_duplicates_source(1);
+    }
+    else if (joker_event == JOKER_EVENT_ON_JOKER_REMOVED)
+    {
+        mod_add_allow_duplicates_source(-1);
+    }
+
+    return JOKER_EFFECT_FLAG_NONE;
+}
+
+MOD_REGISTER_PACK_JOKER(
+    vanilla_completed,
+    vc_19_showman,
+    "Showman",
+    UNCOMMON_JOKER,
+    5,
+    vc_joker_gfx50Tiles,
+    vc_joker_gfx50Pal,
+    0,
+    vc_showman_desc,
+    vc_showman_effect
+);
+
+/*******************************************************************************
+ * 21. Obelisk (Rare, $8) — +X0.2 Mult per consecutive hand without most played
+ ******************************************************************************/
+MOD_DECLARE_DESC(vc_obelisk_desc)
+{
+    char xmult_str[16];
+    char desc[256];
+    s32 tenths = (joker->persistent_state >= 10) ? joker->persistent_state : 10;
+    format_xmult_tenths(xmult_str, sizeof(xmult_str), tenths);
+    snprintf(
+        desc,
+        sizeof(desc),
+        TTE_BLACK_TAG "Gains " TTE_RED_TAG "X0.2 " TTE_BLACK_TAG
+                      "Mult per hand without your most played " TTE_YELLOW_TAG
+                      "poker hand" TTE_BLACK_TAG "\n(Currently " TTE_RED_TAG "%s" TTE_BLACK_TAG ")",
+        xmult_str
+    );
+    return mod_print_desc(desc, dest_rect);
+}
+
+MOD_DECLARE_EFFECT(vc_obelisk_effect)
+{
+    (void)scored_card;
+
+    if (joker_event == JOKER_EVENT_ON_JOKER_CREATED)
+    {
+        joker->persistent_state = 10; // X1.0 in tenths
+        return JOKER_EFFECT_FLAG_NONE;
+    }
+
+    if (joker_event == JOKER_EVENT_ON_HAND_PLAYED)
+    {
+        if (mod_is_copy_joker(joker))
+        {
+            return JOKER_EFFECT_FLAG_NONE;
+        }
+        if (joker->persistent_state < 10)
+        {
+            joker->persistent_state = 10;
+        }
+
+        if (mod_was_played_hand_most_played())
+        {
+            if (joker->persistent_state > 10)
+            {
+                joker->persistent_state = 10;
+                JokerEffect* effect = mod_prepare_effect(joker_effect);
+                effect->message = "Reset!";
+                return JOKER_EFFECT_FLAG_MESSAGE;
+            }
+            return JOKER_EFFECT_FLAG_NONE;
+        }
+
+        joker->persistent_state += 2;
+        JokerEffect* effect = mod_prepare_effect(joker_effect);
+        effect->message = "+X0.2";
+        return JOKER_EFFECT_FLAG_MESSAGE;
+    }
+
+    if (joker_event == JOKER_EVENT_INDEPENDENT && joker->persistent_state > 10)
+    {
+        JokerEffect* effect = mod_prepare_effect(joker_effect);
+        effect->xmult_tenths = (u32)joker->persistent_state;
+        return JOKER_EFFECT_FLAG_XMULT_TENTHS;
+    }
+
+    return JOKER_EFFECT_FLAG_NONE;
+}
+
+MOD_REGISTER_PACK_JOKER(
+    vanilla_completed,
+    vc_20_obelisk,
+    "Obelisk",
+    RARE_JOKER,
+    8,
+    vc_joker_gfx50Tiles,
+    vc_joker_gfx50Pal,
+    1,
+    vc_obelisk_desc,
+    vc_obelisk_effect
+);

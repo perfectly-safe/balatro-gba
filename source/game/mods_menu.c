@@ -137,11 +137,18 @@ static void mods_menu_draw_rows(void)
 
         char cnt_buf[16];
         snprintf(cnt_buf, sizeof(cnt_buf), "+%u", (unsigned)pack_jokers);
+        int name_width = 20 - (int)strlen(cnt_buf);
+        if (name_width < 12)
+        {
+            name_width = 12;
+        }
 
         tte_printf(
-            "#{P:16,%d}%s " TTE_WHITE_TAG "%-15.15s%s%5s",
+            "#{P:16,%d}%s " TTE_WHITE_TAG "%-*.*s%s%s",
             y_px,
             state_tag,
+            name_width,
+            name_width,
             name,
             count_tag,
             cnt_buf

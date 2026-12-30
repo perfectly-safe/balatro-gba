@@ -41,6 +41,10 @@ static const unsigned short* s_joker_pb_pal_ptr[NUM_JOKER_PBS] = {NULL};
 static int s_joker_pb_num_sprite_users[NUM_JOKER_PBS] = {0};
 
 BITSET_DEFINE(s_rollable_jokers_bitset, MAX_DEFINABLE_JOKERS)
+BITSET_DEFINE(s_run_unlocked_jokers_bitset, MAX_DEFINABLE_JOKERS)
+BITSET_DEFINE(s_run_banned_jokers_bitset, MAX_DEFINABLE_JOKERS)
+
+static int s_allow_duplicate_jokers_count = 0;
 
 // Lookup table of Joker Rarity strings. Used to display at the bottom of the description screen.
 static const char* JOKER_RARITY_STRINGS_LUT[MAX_RARITIES] =
@@ -539,20 +543,81 @@ void joker_object_add_to_owned(Item* joker_object)
     sprite_object_list_sort_layers(get_jokers_list(), false);
 }
 
+static bool s_is_joker_shop_eligible(int joker_id)
+{
+    const JokerInfo* info = get_joker_registry_entry(joker_id);
+    if (info == NULL || joker_id < 0 || joker_id >= MAX_DEFINABLE_JOKERS)
+    {
+        return false;
+    }
+
+    if (bitset_get_idx(&s_run_banned_jokers_bitset, joker_id))
+    {
+        return false;
+    }
+
+    return info->rollable_in_shop || bitset_get_idx(&s_run_unlocked_jokers_bitset, joker_id);
+}
+
 void joker_set_rollable(int joker_id, bool rollable)
 {
     const JokerInfo* info = get_joker_registry_entry(joker_id);
-    if (info == NULL || joker_id >= MAX_DEFINABLE_JOKERS)
+    if (info == NULL || joker_id < 0 || joker_id >= MAX_DEFINABLE_JOKERS)
     {
         return;
     }
 
-    if (rollable && !info->rollable_in_shop)
+    if (rollable && !s_is_joker_shop_eligible(joker_id))
     {
         return;
     }
 
     bitset_set_idx(&s_rollable_jokers_bitset, joker_id, rollable);
+}
+
+void joker_unlock_in_shop(int joker_id)
+{
+    const JokerInfo* info = get_joker_registry_entry(joker_id);
+    if (info == NULL || joker_id < 0 || joker_id >= MAX_DEFINABLE_JOKERS)
+    {
+        return;
+    }
+
+    bitset_set_idx(&s_run_unlocked_jokers_bitset, joker_id, true);
+    if (!bitset_get_idx(&s_run_banned_jokers_bitset, joker_id) && !is_joker_owned(joker_id))
+    {
+        bitset_set_idx(&s_rollable_jokers_bitset, joker_id, true);
+    }
+}
+
+void joker_ban_in_shop(int joker_id)
+{
+    if (joker_id < 0 || joker_id >= MAX_DEFINABLE_JOKERS)
+    {
+        return;
+    }
+
+    bitset_set_idx(&s_run_banned_jokers_bitset, joker_id, true);
+    bitset_set_idx(&s_rollable_jokers_bitset, joker_id, false);
+}
+
+void joker_add_allow_duplicates_source(int delta)
+{
+    s_allow_duplicate_jokers_count += delta;
+    if (s_allow_duplicate_jokers_count < 0)
+    {
+        s_allow_duplicate_jokers_count = 0;
+    }
+}
+
+void joker_reset_allow_duplicates_sources(void)
+{
+    s_allow_duplicate_jokers_count = 0;
+}
+
+bool joker_duplicates_allowed(void)
+{
+    return s_allow_duplicate_jokers_count > 0;
 }
 
 /**
@@ -592,6 +657,8 @@ void joker_reset_rollable_jokers(void)
     }
 
     bitset_clear(&s_rollable_jokers_bitset);
+    bitset_clear(&s_run_unlocked_jokers_bitset);
+    bitset_clear(&s_run_banned_jokers_bitset);
     for (size_t i = 0; i < num_jokers; i++)
     {
         const JokerInfo* info = get_joker_registry_entry((int)i);
@@ -604,9 +671,39 @@ void joker_reset_rollable_jokers(void)
 
 int joker_roll_id(enum JokerRarity joker_rarity, enum RngSequence key)
 {
+    int fallback_joker_id = BASIC_JOKER_ID;
+
+    if (joker_duplicates_allowed())
+    {
+        size_t reg_size = get_joker_registry_size();
+        if (reg_size == 0)
+        {
+            return fallback_joker_id;
+        }
+
+        u8 matching_joker_ids[MAX_DEFINABLE_JOKERS];
+        int match_count = 0;
+
+        for (size_t i = 0; i < reg_size && i < MAX_DEFINABLE_JOKERS; i++)
+        {
+            const JokerInfo* info = get_joker_registry_entry((int)i);
+            if (info != NULL && info->rarity == joker_rarity && s_is_joker_shop_eligible((int)i))
+            {
+                matching_joker_ids[match_count++] = (u8)i;
+            }
+        }
+
+        if (match_count <= 0)
+        {
+            MGBA_FUNC_WARN("No duplicate-eligible joker id of rarity %d", joker_rarity);
+            return fallback_joker_id;
+        }
+
+        return matching_joker_ids[rng_get_u32(key) % match_count];
+    }
+
     // Now determine how many jokers are available based on the rarity
     int jokers_avail_size = get_num_rollable_jokers();
-    int fallback_joker_id = BASIC_JOKER_ID;
 
     if (jokers_avail_size == 0)
     {
