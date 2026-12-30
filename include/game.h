@@ -104,6 +104,8 @@ bool is_shortcut_joker_active(void);
 int get_straight_and_flush_size(void);
 int game_get_base_hand_size(void);
 void game_add_hand_size_bonus(int delta);
+int game_get_base_discards(void);
+void game_add_discards_bonus(int delta);
 void game_add_smeared_suits_source(int delta);
 bool game_is_smeared_suits_active(void);
 bool card_suits_match(u8 suit_a, u8 suit_b);

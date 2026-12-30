@@ -1,7 +1,7 @@
 /**
  * @file mod_jokers.c
  *
- * @brief "Vanilla Completed" modpack — 25 vanilla Balatro Jokers (excluding Tarot, Planet,
+ * @brief "Vanilla Completed" modpack — 26 vanilla Balatro Jokers (excluding Tarot, Planet,
  *        Spectral, and Card Enhancement dependencies) with custom user-drawn pixel art.
  *
  * Build with: `make MODS=vanilla_completed` or `make MODS=all`
@@ -22,6 +22,7 @@
 #include "vc_invisible_joker.h"
 #include "vc_juggler.h"
 #include "vc_madness.h"
+#include "vc_merry_andy.h"
 #include "vc_mime.h"
 #include "vc_obelisk.h"
 #include "vc_opps_all_6.h"
@@ -88,7 +89,7 @@ MOD_DEFINE_PACK_EX(
     "Vanilla Completed",
     "Bin",
     "1.0",
-    "25 vanilla Balatro Jokers with custom pixel art",
+    "26 vanilla Balatro Jokers with custom pixel art",
     true,
     GBALATRO_GAME_VERSION,
     vc_config_options,
@@ -1504,4 +1505,50 @@ MOD_REGISTER_PACK_JOKER(
     0,
     vc_oops_all_6s_desc,
     vc_oops_all_6s_effect
+);
+
+/*******************************************************************************
+ * 26. Merry Andy (Uncommon, $7) — +3 discards each round, -1 hand size
+ ******************************************************************************/
+MOD_DECLARE_DESC(vc_merry_andy_desc)
+{
+    (void)joker;
+    return mod_print_desc(
+        TTE_RED_TAG "+3 " TTE_BLACK_TAG "discards each round,\n" TTE_RED_TAG "-1 " TTE_BLACK_TAG
+                    "hand size",
+        dest_rect
+    );
+}
+
+MOD_DECLARE_EFFECT(vc_merry_andy_effect)
+{
+    (void)joker;
+    (void)scored_card;
+    (void)joker_effect;
+
+    if (joker_event == JOKER_EVENT_ON_JOKER_ACQUIRED)
+    {
+        mod_add_discards_bonus(3);
+        mod_add_hand_size_bonus(-1);
+    }
+    else if (joker_event == JOKER_EVENT_ON_JOKER_REMOVED)
+    {
+        mod_add_discards_bonus(-3);
+        mod_add_hand_size_bonus(1);
+    }
+
+    return JOKER_EFFECT_FLAG_NONE;
+}
+
+MOD_REGISTER_PACK_JOKER(
+    vanilla_completed,
+    vc_25_merry_andy,
+    "Merry Andy",
+    UNCOMMON_JOKER,
+    7,
+    vc_merry_andyTiles,
+    vc_merry_andyPal,
+    0,
+    vc_merry_andy_desc,
+    vc_merry_andy_effect
 );

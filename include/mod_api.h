@@ -303,11 +303,19 @@ static inline void mod_add_allow_duplicates_source(int delta)
 }
 
 /**
- * @brief Add or remove a permanent base hand-size bonus (e.g. Juggler).
+ * @brief Add or remove a permanent base hand-size bonus (e.g. Juggler: +1, Merry Andy: -1).
  */
 static inline void mod_add_hand_size_bonus(int delta)
 {
     game_add_hand_size_bonus(delta);
+}
+
+/**
+ * @brief Add or remove a permanent per-round discards bonus (e.g. Merry Andy: +3 / -3).
+ */
+static inline void mod_add_discards_bonus(int delta)
+{
+    game_add_discards_bonus(delta);
 }
 
 /**

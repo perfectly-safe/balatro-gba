@@ -61,7 +61,7 @@ static const Rect MULT_TEXT_RECT              = {40,      80,     64,     88  };
 // Rects with UNDEFINED are only used in tte_printf, they need to be fully defined
 // to be used with tte_erase_rect_wrapper()
 static const Rect HANDS_TEXT_RECT             = {16,      104,    UNDEFINED, UNDEFINED };
-static const Rect DISCARDS_TEXT_RECT          = {48,      104,    UNDEFINED, UNDEFINED };
+static const Rect DISCARDS_TEXT_RECT          = {48,      104,    64,        112       };
 static const Rect DECK_SIZE_RECT              = {200,     152,    240,       160       };
 static const Rect ROUND_TEXT_RECT             = {48,      144,    UNDEFINED, UNDEFINED };
 static const Rect ANTE_TEXT_RECT              = {8,       144,    UNDEFINED, UNDEFINED };
@@ -137,6 +137,8 @@ static int s_four_fingers_joker_count = 0;
 
 static int s_hand_size_bonus = 0;
 
+static int s_discards_bonus = 0;
+
 static int s_smeared_suits_count = 0;
 
 static int s_debt_limit = 0;
@@ -182,6 +184,7 @@ void game_init()
     s_shortcut_joker_count = 0;
     s_four_fingers_joker_count = 0;
     s_hand_size_bonus = 0;
+    s_discards_bonus = 0;
     s_smeared_suits_count = 0;
     s_debt_limit = 0;
     s_probability_doubler_count = 0;
@@ -416,6 +419,30 @@ void game_add_hand_size_bonus(int delta)
         next_size = MAX_HAND_SIZE;
     }
     g_game_vars.hand_size = next_size;
+}
+
+int game_get_base_discards(void)
+{
+    int base = MAX_DISCARDS + s_discards_bonus;
+    return (base < 0) ? 0 : base;
+}
+
+void game_add_discards_bonus(int delta)
+{
+    s_discards_bonus += delta;
+    int next_discards = g_game_vars.discards + delta;
+    if (next_discards < 0)
+    {
+        next_discards = 0;
+    }
+    g_game_vars.discards = next_discards;
+
+    enum GameState state = game_get_state();
+    if (state == GAME_STATE_SHOP || state == GAME_STATE_ROUND || state == GAME_STATE_ROUND_END ||
+        state == GAME_STATE_BLIND_SELECT)
+    {
+        display_discards();
+    }
 }
 
 void game_add_smeared_suits_source(int delta)
@@ -866,6 +893,7 @@ void display_hands(void)
 
 void display_discards(void)
 {
+    tte_erase_rect_wrapper(DISCARDS_TEXT_RECT);
     tte_printf(
         "#{P:%d,%d; cx:0x%X000}%ld",
         DISCARDS_TEXT_RECT.left,

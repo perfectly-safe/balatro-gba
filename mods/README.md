@@ -217,6 +217,7 @@ Combine flags with bitwise `|` after calling `JokerEffect* effect = mod_prepare_
   - `mod_add_allow_duplicates_source(+1 / -1)`: Enables duplicate Joker rolls in the Shop (Showman).
 - **Passive rules & Joker manipulation:**
   - `mod_add_hand_size_bonus(+1 / -1)`: Adjusts permanent base hand size (preserved across Juggle Tag round resets).
+  - `mod_add_discards_bonus(+3 / -3)`: Adjusts permanent per-round discards (preserved across Cash Out resets, e.g., Merry Andy / Drunkard).
   - `mod_add_smeared_suits_source(+1 / -1)` & `mod_card_suits_match(a, b)`: Merges Hearts/Diamonds and Spades/Clubs (Smeared Joker).
   - `mod_add_debt_limit(+20 / -20)`, `mod_get_debt_limit()`, `mod_can_afford(cost)`: Adjusts maximum negative money allowance in the Shop (Credit Card).
   - `mod_add_probability_doubler_source(+1 / -1)`, `mod_get_probability_numerator(base_num)`, `mod_roll_probability(base_num, denom, rng_seq)`: Doubles listed probabilities and rolls deterministic odds across vanilla and mod Jokers (Oops! All 6s).
@@ -283,4 +284,4 @@ To share a mod without requiring end users to install graphics tools (`grit`) or
 
 ## 7. Complete Reference Implementation
 
-See [mods/vanilla_completed/mod_jokers.c](vanilla_completed/mod_jokers.c) and [mods/vanilla_completed/Makefile](vanilla_completed/Makefile) for a real-world 25-Joker modpack covering end-of-round money, extinction/unlock chains, fixed-point XMult, held-card retriggers, passive rules (smeared suits, hand size, shop duplicates, debt allowance, probability doubling), scaling on hands/discards/rerolls, Joker destruction/duplication, and per-mod Config with `on_run_reset`.
+See [mods/vanilla_completed/mod_jokers.c](vanilla_completed/mod_jokers.c) and [mods/vanilla_completed/Makefile](vanilla_completed/Makefile) for a real-world 26-Joker modpack covering end-of-round money, extinction/unlock chains, fixed-point XMult, held-card retriggers, passive rules (smeared suits, hand size, per-round discards, shop duplicates, debt allowance, probability doubling), scaling on hands/discards/rerolls, Joker destruction/duplication, and per-mod Config with `on_run_reset`.
