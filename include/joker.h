@@ -61,20 +61,23 @@ enum JokerEvent
     JOKER_EVENT_ON_JOKER_ACQUIRED,  // Triggers on this Joker when added to owned Jokers
     JOKER_EVENT_ON_JOKER_REMOVED,   // Triggers on this Joker when removed from owned Jokers
     JOKER_EVENT_ON_JOKER_SOLD,      // Triggers on this Joker after it is sold (e.g. Invisible)
+    JOKER_EVENT_ON_DEATH_PREVENT,   // Triggers when out of hands and below blind requirement (e.g.
+                                    // Mr. Bones)
 };
 
 // These are flags that can be combined into a single u32 and returned by
 // JokerEffect functions to indicate which fields of the output JokerEffect are valid
 
-#define JOKER_EFFECT_FLAG_NONE         0
-#define JOKER_EFFECT_FLAG_CHIPS        (1 << 0)
-#define JOKER_EFFECT_FLAG_MULT         (1 << 1)
-#define JOKER_EFFECT_FLAG_XMULT        (1 << 2)
-#define JOKER_EFFECT_FLAG_MONEY        (1 << 3)
-#define JOKER_EFFECT_FLAG_RETRIGGER    (1 << 4)
-#define JOKER_EFFECT_FLAG_EXPIRE       (1 << 5)
-#define JOKER_EFFECT_FLAG_MESSAGE      (1 << 6)
-#define JOKER_EFFECT_FLAG_XMULT_TENTHS (1 << 7)
+#define JOKER_EFFECT_FLAG_NONE          0
+#define JOKER_EFFECT_FLAG_CHIPS         (1 << 0)
+#define JOKER_EFFECT_FLAG_MULT          (1 << 1)
+#define JOKER_EFFECT_FLAG_XMULT         (1 << 2)
+#define JOKER_EFFECT_FLAG_MONEY         (1 << 3)
+#define JOKER_EFFECT_FLAG_RETRIGGER     (1 << 4)
+#define JOKER_EFFECT_FLAG_EXPIRE        (1 << 5)
+#define JOKER_EFFECT_FLAG_MESSAGE       (1 << 6)
+#define JOKER_EFFECT_FLAG_XMULT_TENTHS  (1 << 7)
+#define JOKER_EFFECT_FLAG_PREVENT_DEATH (1 << 8)
 
 // Jokers in the game
 #define BASIC_JOKER_ID        0 // AKA "Joker" or "Jimbo"

@@ -253,6 +253,7 @@ static u32 s_nb_played_hands_this_round[HAND_TYPE_MAX] = {0};
 static bool s_last_hand_was_most_played = false;
 static bool s_held_card_triggered = false;
 static int s_last_discarded_face_count = 0;
+static bool s_death_prevented_this_round = false;
 static int s_before_scoring_delay = 0;
 
 static bool joker_object_score(
@@ -346,6 +347,7 @@ void round_reset_hand_counts(void)
     }
     s_last_hand_was_most_played = false;
     s_last_discarded_face_count = 0;
+    s_death_prevented_this_round = false;
 }
 
 bool round_was_played_hand_most_played(void)
@@ -361,6 +363,27 @@ bool round_did_held_card_trigger(void)
 int round_get_discarded_face_count(void)
 {
     return s_last_discarded_face_count;
+}
+
+int round_count_played_and_discarded_rank(u8 rank)
+{
+    int count = 0;
+    for (int i = 0; i <= s_played_top; i++)
+    {
+        if (s_played_hand[i] != NULL && s_played_hand[i]->card != NULL &&
+            s_played_hand[i]->card->rank == rank)
+        {
+            count++;
+        }
+    }
+    for (int i = 0; i <= s_discard_top; i++)
+    {
+        if (s_discard_pile[i] != NULL && s_discard_pile[i]->rank == rank)
+        {
+            count++;
+        }
+    }
+    return count;
 }
 
 void round_clear_joker_score_text(void)
@@ -1298,15 +1321,67 @@ static inline void round_process_card_draw(void)
     }
 }
 
+static bool round_try_prevent_death(void)
+{
+    List* jokers_list = get_jokers_list();
+    ListItr itr = list_itr_create(jokers_list);
+    JokerObject* jo;
+    while ((jo = list_itr_next(&itr)))
+    {
+        if (jo->joker == NULL)
+        {
+            continue;
+        }
+        JokerEffect* effect = NULL;
+        u32 flags = joker_get_score_effect(jo->joker, NULL, JOKER_EVENT_ON_DEATH_PREVENT, &effect);
+        if (flags & JOKER_EFFECT_FLAG_PREVENT_DEATH)
+        {
+            if ((flags & JOKER_EFFECT_FLAG_MESSAGE) && effect != NULL && effect->message != NULL)
+            {
+                tte_erase_rect_wrapper(PLAYED_CARDS_SCORES_RECT);
+                int cursor_x = TILE_SIZE + fx2int(jo->x);
+                tte_printf(
+                    "#{P:%d,%d; cx:0x%X000;}%s",
+                    cursor_x,
+                    JOKER_SCORE_TEXT_Y,
+                    TTE_WHITE_PB,
+                    effect->message
+                );
+            }
+            if ((flags & JOKER_EFFECT_FLAG_EXPIRE) && effect != NULL && effect->expire)
+            {
+                joker_object_shake(jo, UNDEFINED);
+                list_push_back(get_expired_jokers_list(), jo);
+            }
+            return true;
+        }
+    }
+    return false;
+}
+
 static inline enum GameState check_game_over_state(void)
 {
-    if (g_game_vars.score >= blind_get_requirement(g_game_vars.current_blind, g_game_vars.ante))
+    bool blind_cleared =
+        s_death_prevented_this_round ||
+        g_game_vars.score >= blind_get_requirement(g_game_vars.current_blind, g_game_vars.ante);
+    if (!blind_cleared && g_game_vars.hands == 0)
+    {
+        if (round_try_prevent_death())
+        {
+            s_death_prevented_this_round = true;
+            blind_cleared = true;
+        }
+        else
+        {
+            return GAME_STATE_LOSE;
+        }
+    }
+
+    if (blind_cleared)
     {
         if (g_game_vars.current_blind > BLIND_TYPE_BIG && g_game_vars.ante >= MAX_ANTE)
             return GAME_STATE_WIN;
     }
-    else if (g_game_vars.hands == 0)
-        return GAME_STATE_LOSE;
 
     return GAME_STATE_UNDEFINED;
 }
@@ -1354,6 +1429,7 @@ static inline void round_undiscard_loop(void)
                 display_ante();
             }
 
+            round_clear_joker_score_text();
             game_change_state(GAME_STATE_ROUND_END);
         }
     }

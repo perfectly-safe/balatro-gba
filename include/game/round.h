@@ -83,6 +83,11 @@ bool round_did_held_card_trigger(void);
 int round_get_discarded_face_count(void);
 
 /**
+ * @brief Count cards of @p rank currently sitting in the played hand or discard pile.
+ */
+int round_count_played_and_discarded_rank(u8 rank);
+
+/**
  * @brief Evaluate a single owned Joker for JOKER_EVENT_ON_ROUND_END during the Round End screen.
  *        Accumulates end-of-round money into @p out_money rather than paying immediately so
  *        Interest is calculated beforehand and the bonus appears on Cash Out.

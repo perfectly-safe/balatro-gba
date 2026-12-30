@@ -1836,7 +1836,8 @@ static u32 blueprint_brainstorm_joker_effect(
         joker_event == JOKER_EVENT_ON_JOKER_ACQUIRED ||
         joker_event == JOKER_EVENT_ON_JOKER_REMOVED || joker_event == JOKER_EVENT_ON_JOKER_SOLD ||
         joker_event == JOKER_EVENT_ON_SHOP_REROLL ||
-        joker_event == JOKER_EVENT_ON_HAND_SCORED_END || joker_event == JOKER_EVENT_ON_ROUND_END)
+        joker_event == JOKER_EVENT_ON_HAND_SCORED_END || joker_event == JOKER_EVENT_ON_ROUND_END ||
+        joker_event == JOKER_EVENT_ON_DEATH_PREVENT)
     {
         return effect_flags_ret;
     }

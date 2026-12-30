@@ -118,6 +118,7 @@ bool game_can_afford(int cost);
 void game_add_probability_doubler_source(int delta);
 u32 game_get_probability_numerator(u32 base_num);
 bool game_roll_probability(u32 base_num, u32 denom, enum RngSequence rng_seq);
+int game_count_full_deck_rank(u8 rank);
 
 void game_start(void);
 

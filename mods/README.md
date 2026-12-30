@@ -195,6 +195,7 @@ The built-in TTE bitmap font does **not** include the following characters (they
 | `JOKER_EVENT_ON_CARD_DISCARDED` | Once per discarded card (e.g., Hit the Road per Jack) | Discarded card |
 | `JOKER_EVENT_ON_ROUND_END` | End of round before Cash Out (e.g., Golden Joker `+$4`, Gros Michel / Cavendish odds, Invisible counter, Hit the Road reset) | `NULL` |
 | `JOKER_EVENT_ON_SHOP_REROLL` | Whenever the player rerolls the Shop (e.g., Flash Card `+2 Mult`) | `NULL` |
+| `JOKER_EVENT_ON_DEATH_PREVENT` | When out of hands and below the Blind score requirement (e.g., Mr. Bones) | `NULL` |
 
 ### 4.3. Effect Return Flags (`JOKER_EFFECT_FLAG_*`)
 Combine flags with bitwise `|` after calling `JokerEffect* effect = mod_prepare_effect(joker_effect);`:
@@ -205,6 +206,7 @@ Combine flags with bitwise `|` after calling `JokerEffect* effect = mod_prepare_
 - `JOKER_EFFECT_FLAG_MONEY` → `effect->money` (during `ON_ROUND_END`, automatically accumulates into the `Jokers` Cash Out reward row)
 - `JOKER_EFFECT_FLAG_RETRIGGER` → `effect->retrigger = true`
 - `JOKER_EFFECT_FLAG_EXPIRE` → `effect->expire = true` (triggers card self-destruction)
+- `JOKER_EFFECT_FLAG_PREVENT_DEATH` → prevents loss on `JOKER_EVENT_ON_DEATH_PREVENT` and clears the Blind (e.g., Mr. Bones)
 - `JOKER_EFFECT_FLAG_MESSAGE` → `effect->message = "..."` (short popup ≤ 10 chars, e.g., `"+1 Mult"`, `"Again!"`, `"Extinct!"`, `"Safe!"`, `"Reset!"`)
 
 ### 4.4. Helper Functions in `mod_api.h`
@@ -230,6 +232,7 @@ Combine flags with bitwise `|` after calling `JokerEffect* effect = mod_prepare_
   - `mod_was_played_hand_most_played()`: Whether the played hand tied for the run's most-played hand *before* incrementing (Obelisk).
   - `mod_did_held_card_trigger()`: Whether any held-in-hand effect triggered on the current card (Mime).
   - `mod_get_discarded_face_count()`: Number of face cards (respecting Pareidolia) discarded in the current discard batch (Faceless Joker).
+  - `mod_count_full_deck_rank(rank)`: Counts cards of `rank` across the player's entire full deck (draw pile, hand, played cards, and discard pile — e.g., Cloud 9).
 
 ---
 
@@ -284,4 +287,4 @@ To share a mod without requiring end users to install graphics tools (`grit`) or
 
 ## 7. Complete Reference Implementation
 
-See [mods/vanilla_completed/mod_jokers.c](vanilla_completed/mod_jokers.c) and [mods/vanilla_completed/Makefile](vanilla_completed/Makefile) for a real-world 26-Joker modpack covering end-of-round money, extinction/unlock chains, fixed-point XMult, held-card retriggers, passive rules (smeared suits, hand size, per-round discards, shop duplicates, debt allowance, probability doubling), scaling on hands/discards/rerolls, Joker destruction/duplication, and per-mod Config with `on_run_reset`.
+See [mods/vanilla_completed/mod_jokers.c](vanilla_completed/mod_jokers.c) and [mods/vanilla_completed/Makefile](vanilla_completed/Makefile) for a real-world 28-Joker modpack covering end-of-round money, extinction/unlock chains, fixed-point XMult, held-card retriggers, passive rules (smeared suits, hand size, per-round discards, shop duplicates, debt allowance, probability doubling), scaling on hands/discards/rerolls, Joker destruction/duplication, full-deck queries, death prevention, and per-mod Config with `on_run_reset`.

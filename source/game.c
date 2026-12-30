@@ -596,6 +596,31 @@ bool game_roll_probability(u32 base_num, u32 denom, enum RngSequence rng_seq)
     return roll < num;
 }
 
+int game_count_full_deck_rank(u8 rank)
+{
+    int count = 0;
+
+    for (int i = 0; i <= s_deck_top; i++)
+    {
+        if (s_deck[i] != NULL && s_deck[i]->rank == rank)
+        {
+            count++;
+        }
+    }
+
+    CardObject** hand = get_hand_array();
+    for (int i = 0; i <= get_hand_top(); i++)
+    {
+        if (hand[i] != NULL && hand[i]->card != NULL && hand[i]->card->rank == rank)
+        {
+            count++;
+        }
+    }
+
+    count += round_count_played_and_discarded_rank(rank);
+    return count;
+}
+
 bool game_duplicate_random_other_joker(const Joker* excluded, enum RngSequence rng_seq)
 {
     List* jokers = &s_owned_jokers_container.contents_list;

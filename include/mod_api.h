@@ -450,6 +450,14 @@ static inline int mod_get_discarded_face_count(void)
 }
 
 /**
+ * @brief Count cards of @p rank across the player's entire full deck (draw, hand, played, discard).
+ */
+static inline int mod_count_full_deck_rank(u8 rank)
+{
+    return game_count_full_deck_rank(rank);
+}
+
+/**
  * @brief Read a boolean modpack config option by pack pointer and 0-based option index.
  */
 static inline bool mod_get_cfg_bool(const ModInfo* pack, int opt_idx)
