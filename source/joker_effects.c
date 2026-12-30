@@ -474,17 +474,31 @@ static int raised_fist_joker_desc(Joker* joker, Rect dest_rect)
 
 static int reserved_parking_joker_desc(Joker* joker, Rect dest_rect)
 {
-    static const char desc[] = TTE_BLACK_TAG
-        "Each " TTE_YELLOW_TAG "face" TTE_BLACK_TAG " card held in hand has a " TTE_GREEN_TAG
-        "1 in 2" TTE_BLACK_TAG " chance to give " TTE_YELLOW_TAG "$1";
+    (void)joker;
+    char desc[192];
+    snprintf(
+        desc,
+        sizeof(desc),
+        TTE_BLACK_TAG "Each " TTE_YELLOW_TAG "face" TTE_BLACK_TAG
+                      " card held in hand has a " TTE_GREEN_TAG "%lu in 2" TTE_BLACK_TAG
+                      " chance to give " TTE_YELLOW_TAG "$1",
+        (unsigned long)game_get_probability_numerator(1)
+    );
     return tte_printf_justified_in_rect(desc, dest_rect, JUSTIFY_CENTER, SCREEN_LEFT, true);
 }
 
 static int business_card_joker_desc(Joker* joker, Rect dest_rect)
 {
-    static const char desc[] = TTE_BLACK_TAG
-        "Played " TTE_YELLOW_TAG "face" TTE_BLACK_TAG " cards have a " TTE_GREEN_TAG
-        "1 in 2" TTE_BLACK_TAG " chance to give " TTE_YELLOW_TAG "$2" TTE_BLACK_TAG " when scored";
+    (void)joker;
+    char desc[192];
+    snprintf(
+        desc,
+        sizeof(desc),
+        TTE_BLACK_TAG "Played " TTE_YELLOW_TAG "face" TTE_BLACK_TAG " cards have a " TTE_GREEN_TAG
+                      "%lu in 2" TTE_BLACK_TAG " chance to give " TTE_YELLOW_TAG "$2" TTE_BLACK_TAG
+                      " when scored",
+        (unsigned long)game_get_probability_numerator(1)
+    );
     return tte_printf_justified_in_rect(desc, dest_rect, JUSTIFY_CENTER, SCREEN_LEFT, true);
 }
 
@@ -1311,7 +1325,7 @@ static u32 reserved_parking_joker_effect(
 
     u32 effect_flags_ret = JOKER_EFFECT_FLAG_NONE;
 
-    if (card_is_face(scored_card) && (rng_get_u32(RNG_SEQ_JOKER_RESERVED_PARKING) % 2 == 0))
+    if (card_is_face(scored_card) && game_roll_probability(1, 2, RNG_SEQ_JOKER_RESERVED_PARKING))
     {
         *joker_effect = &s_shared_joker_effect;
 
@@ -1333,7 +1347,7 @@ static u32 business_card_joker_effect(
 
     u32 effect_flags_ret = JOKER_EFFECT_FLAG_NONE;
 
-    if (card_is_face(scored_card) && (rng_get_u32(RNG_SEQ_JOKER_BUSINESS_CARD) % 2 == 0))
+    if (card_is_face(scored_card) && game_roll_probability(1, 2, RNG_SEQ_JOKER_BUSINESS_CARD))
     {
         *joker_effect = &s_shared_joker_effect;
 

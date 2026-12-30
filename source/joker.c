@@ -361,7 +361,8 @@ int joker_get_sell_value(const Joker* joker)
 {
     GBAL_RETURN_IF_NULL(joker, UNDEFINED);
 
-    return joker->value / 2;
+    int sell_val = joker->value / 2;
+    return (sell_val < 1) ? 1 : sell_val;
 }
 
 // JokerObject methods

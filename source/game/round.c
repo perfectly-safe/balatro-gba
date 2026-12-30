@@ -252,6 +252,7 @@ static int s_cards_discarded = 0;
 static u32 s_nb_played_hands_this_round[HAND_TYPE_MAX] = {0};
 static bool s_last_hand_was_most_played = false;
 static bool s_held_card_triggered = false;
+static int s_last_discarded_face_count = 0;
 static int s_before_scoring_delay = 0;
 
 static bool joker_object_score(
@@ -344,6 +345,7 @@ void round_reset_hand_counts(void)
         s_nb_played_hands_this_round[i] = 0;
     }
     s_last_hand_was_most_played = false;
+    s_last_discarded_face_count = 0;
 }
 
 bool round_was_played_hand_most_played(void)
@@ -354,6 +356,11 @@ bool round_was_played_hand_most_played(void)
 bool round_did_held_card_trigger(void)
 {
     return s_held_card_triggered;
+}
+
+int round_get_discarded_face_count(void)
+{
+    return s_last_discarded_face_count;
 }
 
 void round_clear_joker_score_text(void)
@@ -513,7 +520,18 @@ static inline void round_execute_discard(void)
     --g_game_vars.discards;
     display_discards();
 
-    // Notify owned Jokers of the discard action once (e.g. Green Joker)
+    // Count selected face cards before dispatching ON_HAND_DISCARDED (e.g. Faceless Joker)
+    CardObject** hand = get_hand_array();
+    s_last_discarded_face_count = 0;
+    for (int i = get_hand_top(); i >= 0; i--)
+    {
+        if (hand[i] != NULL && card_object_is_selected(hand[i]) && card_is_face(hand[i]->card))
+        {
+            s_last_discarded_face_count++;
+        }
+    }
+
+    // Notify owned Jokers of the discard action once (e.g. Green Joker, Faceless Joker)
     tte_erase_rect_wrapper(PLAYED_CARDS_SCORES_RECT);
     ListItr joker_itr = list_itr_create(get_jokers_list());
     JokerObject* joker_obj;
@@ -523,7 +541,6 @@ static inline void round_execute_discard(void)
     }
 
     // Notify owned Jokers for each individual discarded card (e.g. Hit the Road)
-    CardObject** hand = get_hand_array();
     for (int i = get_hand_top(); i >= 0; i--)
     {
         if (hand[i] != NULL && card_object_is_selected(hand[i]))

@@ -343,11 +343,68 @@ static inline bool mod_destroy_random_other_joker(const Joker* excluded, enum Rn
 }
 
 /**
+ * @brief Destroy the owned Joker immediately to the right of @p self, optionally returning
+ *        its sell value in @p out_sell_value (e.g. Ceremonial Dagger).
+ */
+static inline bool mod_destroy_joker_to_right(const Joker* self, int* out_sell_value)
+{
+    return game_destroy_joker_to_right(self, out_sell_value);
+}
+
+/**
  * @brief Duplicate a random owned Joker other than @p excluded (if a slot is free).
  */
 static inline bool mod_duplicate_random_other_joker(const Joker* excluded, enum RngSequence rng_seq)
 {
     return game_duplicate_random_other_joker(excluded, rng_seq);
+}
+
+/**
+ * @brief Add or remove spending debt allowance in dollars (e.g. Credit Card: +20 / -20).
+ */
+static inline void mod_add_debt_limit(int delta)
+{
+    game_add_debt_limit(delta);
+}
+
+/**
+ * @brief Return the current maximum debt allowance in dollars.
+ */
+static inline int mod_get_debt_limit(void)
+{
+    return game_get_debt_limit();
+}
+
+/**
+ * @brief Return true if the player can afford @p cost accounting for debt allowance.
+ */
+static inline bool mod_can_afford(int cost)
+{
+    return game_can_afford(cost);
+}
+
+/**
+ * @brief Add or remove a probability-doubling source (e.g. Oops! All 6s).
+ */
+static inline void mod_add_probability_doubler_source(int delta)
+{
+    game_add_probability_doubler_source(delta);
+}
+
+/**
+ * @brief Return the scaled numerator for a listed probability (e.g. 1 -> 2 with one doubler).
+ */
+static inline u32 mod_get_probability_numerator(u32 base_num)
+{
+    return game_get_probability_numerator(base_num);
+}
+
+/**
+ * @brief Roll a listed probability (base_num in denom) respecting probability doublers.
+ */
+static inline bool mod_roll_probability(u32 base_num, u32 denom, enum RngSequence rng_seq)
+{
+    return game_roll_probability(base_num, denom, rng_seq);
 }
 
 /**
@@ -373,6 +430,15 @@ static inline bool mod_was_played_hand_most_played(void)
 static inline bool mod_did_held_card_trigger(void)
 {
     return round_did_held_card_trigger();
+}
+
+/**
+ * @brief Returns the number of face cards (respecting Pareidolia) discarded in the current
+ *        discard batch (valid during ON_HAND_DISCARDED / ON_CARD_DISCARDED).
+ */
+static inline int mod_get_discarded_face_count(void)
+{
+    return round_get_discarded_face_count();
 }
 
 /**

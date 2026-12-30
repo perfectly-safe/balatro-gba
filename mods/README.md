@@ -218,13 +218,17 @@ Combine flags with bitwise `|` after calling `JokerEffect* effect = mod_prepare_
 - **Passive rules & Joker manipulation:**
   - `mod_add_hand_size_bonus(+1 / -1)`: Adjusts permanent base hand size (preserved across Juggle Tag round resets).
   - `mod_add_smeared_suits_source(+1 / -1)` & `mod_card_suits_match(a, b)`: Merges Hearts/Diamonds and Spades/Clubs (Smeared Joker).
+  - `mod_add_debt_limit(+20 / -20)`, `mod_get_debt_limit()`, `mod_can_afford(cost)`: Adjusts maximum negative money allowance in the Shop (Credit Card).
+  - `mod_add_probability_doubler_source(+1 / -1)`, `mod_get_probability_numerator(base_num)`, `mod_roll_probability(base_num, denom, rng_seq)`: Doubles listed probabilities and rolls deterministic odds across vanilla and mod Jokers (Oops! All 6s).
   - `mod_destroy_random_other_joker(joker, RNG_SEQ_MOD_JOKERS)`: Destroys a random owned Joker other than `joker` (Madness).
+  - `mod_destroy_joker_to_right(joker, &sell_val)`: Destroys the owned Joker immediately to the right and returns its sell value (Ceremonial Dagger).
   - `mod_duplicate_random_other_joker(joker, RNG_SEQ_MOD_JOKERS)`: Duplicates a random owned Joker if a slot is available (Invisible Joker).
   - `mod_joker_refresh_gfx(joker_object, new_sheet_idx)`: Swaps a live Joker's tile frame dynamically.
 - **Round & hand queries:**
   - `mod_get_round_hand_played_count(hand_type)`: Times `hand_type` was played this round (Card Sharp).
   - `mod_was_played_hand_most_played()`: Whether the played hand tied for the run's most-played hand *before* incrementing (Obelisk).
   - `mod_did_held_card_trigger()`: Whether any held-in-hand effect triggered on the current card (Mime).
+  - `mod_get_discarded_face_count()`: Number of face cards (respecting Pareidolia) discarded in the current discard batch (Faceless Joker).
 
 ---
 
@@ -279,4 +283,4 @@ To share a mod without requiring end users to install graphics tools (`grit`) or
 
 ## 7. Complete Reference Implementation
 
-See [mods/vanilla_completed/mod_jokers.c](vanilla_completed/mod_jokers.c) and [mods/vanilla_completed/Makefile](vanilla_completed/Makefile) for a real-world 21-Joker modpack covering end-of-round money, extinction/unlock chains, fixed-point XMult, held-card retriggers, passive rules (smeared suits, hand size, shop duplicates), scaling on hands/discards/rerolls, Joker destruction/duplication, and per-mod Config with `on_run_reset`.
+See [mods/vanilla_completed/mod_jokers.c](vanilla_completed/mod_jokers.c) and [mods/vanilla_completed/Makefile](vanilla_completed/Makefile) for a real-world 25-Joker modpack covering end-of-round money, extinction/unlock chains, fixed-point XMult, held-card retriggers, passive rules (smeared suits, hand size, shop duplicates, debt allowance, probability doubling), scaling on hands/discards/rerolls, Joker destruction/duplication, and per-mod Config with `on_run_reset`.

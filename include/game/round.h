@@ -77,6 +77,12 @@ bool round_was_played_hand_most_played(void);
 bool round_did_held_card_trigger(void);
 
 /**
+ * @brief Returns the number of face cards (respecting Pareidolia) discarded in the current
+ *        discard batch (valid during JOKER_EVENT_ON_HAND_DISCARDED / ON_CARD_DISCARDED).
+ */
+int round_get_discarded_face_count(void);
+
+/**
  * @brief Evaluate a single owned Joker for JOKER_EVENT_ON_ROUND_END during the Round End screen.
  *        Accumulates end-of-round money into @p out_money rather than paying immediately so
  *        Interest is calculated beforehand and the bonus appears on Cash Out.

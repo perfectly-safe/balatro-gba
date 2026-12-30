@@ -139,6 +139,10 @@ static int s_hand_size_bonus = 0;
 
 static int s_smeared_suits_count = 0;
 
+static int s_debt_limit = 0;
+
+static int s_probability_doubler_count = 0;
+
 void deck_push(Card* card)
 {
     if (s_deck_top >= MAX_DECK_SIZE - 1)
@@ -179,6 +183,8 @@ void game_init()
     s_four_fingers_joker_count = 0;
     s_hand_size_bonus = 0;
     s_smeared_suits_count = 0;
+    s_debt_limit = 0;
+    s_probability_doubler_count = 0;
     joker_reset_allow_duplicates_sources();
     round_reset_hand_counts();
 
@@ -473,6 +479,96 @@ bool game_destroy_random_other_joker(const Joker* excluded, enum RngSequence rng
     return true;
 }
 
+bool game_destroy_joker_to_right(const Joker* self, int* out_sell_value)
+{
+    if (self == NULL)
+    {
+        return false;
+    }
+
+    List* jokers = &s_owned_jokers_container.contents_list;
+    int count = list_get_len(jokers);
+    for (int i = 0; i < count - 1; i++)
+    {
+        JokerObject* obj = (JokerObject*)list_get_at_idx(jokers, i);
+        if (obj != NULL && obj->joker == self)
+        {
+            JokerObject* victim = (JokerObject*)list_get_at_idx(jokers, i + 1);
+            if (victim == NULL || victim->joker == NULL)
+            {
+                return false;
+            }
+
+            if (out_sell_value != NULL)
+            {
+                *out_sell_value = joker_get_sell_value(victim->joker);
+            }
+
+            sprite_object_erase_text_under((SpriteObject*)victim);
+            remove_owned_joker(i + 1);
+            joker_object_destroy(&victim);
+            sprite_object_list_sort_layers(jokers, false);
+            return true;
+        }
+    }
+
+    return false;
+}
+
+void game_add_debt_limit(int delta)
+{
+    s_debt_limit += delta;
+    if (s_debt_limit < 0)
+    {
+        s_debt_limit = 0;
+    }
+}
+
+int game_get_debt_limit(void)
+{
+    return s_debt_limit;
+}
+
+bool game_can_afford(int cost)
+{
+    return g_game_vars.money + s_debt_limit >= cost;
+}
+
+void game_add_probability_doubler_source(int delta)
+{
+    s_probability_doubler_count += delta;
+    if (s_probability_doubler_count < 0)
+    {
+        s_probability_doubler_count = 0;
+    }
+}
+
+u32 game_get_probability_numerator(u32 base_num)
+{
+    int shift = s_probability_doubler_count;
+    if (shift <= 0)
+    {
+        return base_num;
+    }
+    if (shift > 16)
+    {
+        shift = 16;
+    }
+    return base_num << shift;
+}
+
+bool game_roll_probability(u32 base_num, u32 denom, enum RngSequence rng_seq)
+{
+    if (denom == 0)
+    {
+        return false;
+    }
+
+    u32 num = game_get_probability_numerator(base_num);
+    u32 roll = rng_get_u32(rng_seq) % denom;
+    return roll < num;
+}
+
 bool game_duplicate_random_other_joker(const Joker* excluded, enum RngSequence rng_seq)
 {
     List* jokers = &s_owned_jokers_container.contents_list;
@@ -599,8 +695,15 @@ void display_money()
     Rect money_text_rect = MONEY_TEXT_RECT;
     tte_erase_rect_wrapper(MONEY_TEXT_RECT);
 
-    char money_str_buff[INT_MAX_DIGITS + 2]; // + 2 for null terminator and "$" sign
-    snprintf(money_str_buff, sizeof(money_str_buff), "$%ld", g_game_vars.money);
+    char money_str_buff[INT_MAX_DIGITS + 3]; // + 3 for "-", "$" sign, and null terminator
+    if (g_game_vars.money < 0)
+    {
+        snprintf(money_str_buff, sizeof(money_str_buff), "-$%ld", -g_game_vars.money);
+    }
+    else
+    {
+        snprintf(money_str_buff, sizeof(money_str_buff), "$%ld", g_game_vars.money);
+    }
 
     // Bias left so the number is centered and the "$" sign is on the left
     update_text_rect_to_center_str(&money_text_rect, money_str_buff, SCREEN_LEFT);

@@ -108,7 +108,14 @@ void game_add_smeared_suits_source(int delta);
 bool game_is_smeared_suits_active(void);
 bool card_suits_match(u8 suit_a, u8 suit_b);
 bool game_destroy_random_other_joker(const Joker* excluded, enum RngSequence rng_seq);
+bool game_destroy_joker_to_right(const Joker* self, int* out_sell_value);
 bool game_duplicate_random_other_joker(const Joker* excluded, enum RngSequence rng_seq);
+void game_add_debt_limit(int delta);
+int game_get_debt_limit(void);
+bool game_can_afford(int cost);
+void game_add_probability_doubler_source(int delta);
+u32 game_get_probability_numerator(u32 base_num);
+bool game_roll_probability(u32 base_num, u32 denom, enum RngSequence rng_seq);
 
 void game_start(void);
 

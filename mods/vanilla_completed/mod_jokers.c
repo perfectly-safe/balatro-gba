@@ -1,7 +1,7 @@
 /**
  * @file mod_jokers.c
  *
- * @brief "Vanilla Completed" modpack — 21 vanilla Balatro Jokers (excluding Tarot, Planet,
+ * @brief "Vanilla Completed" modpack — 25 vanilla Balatro Jokers (excluding Tarot, Planet,
  *        Spectral, and Card Enhancement dependencies) with custom user-drawn pixel art.
  *
  * Build with: `make MODS=vanilla_completed` or `make MODS=all`
@@ -11,6 +11,9 @@
 #include "vc_burglar.h"
 #include "vc_card_sharp.h"
 #include "vc_cavendish.h"
+#include "vc_ceremonial_dagger.h"
+#include "vc_credit_card.h"
+#include "vc_faceless.h"
 #include "vc_flash_card.h"
 #include "vc_golden_joker.h"
 #include "vc_green_joker.h"
@@ -21,6 +24,7 @@
 #include "vc_madness.h"
 #include "vc_mime.h"
 #include "vc_obelisk.h"
+#include "vc_opps_all_6.h"
 #include "vc_runner.h"
 #include "vc_showman.h"
 #include "vc_smeared_joker.h"
@@ -84,7 +88,7 @@ MOD_DEFINE_PACK_EX(
     "Vanilla Completed",
     "Bin",
     "1.0",
-    "21 vanilla Balatro Jokers with custom pixel art",
+    "25 vanilla Balatro Jokers with custom pixel art",
     true,
     GBALATRO_GAME_VERSION,
     vc_config_options,
@@ -204,8 +208,9 @@ MOD_DECLARE_DESC(vc_gros_michel_desc)
     snprintf(
         desc,
         sizeof(desc),
-        TTE_RED_TAG "+15 " TTE_BLACK_TAG "Mult\n" TTE_GREEN_TAG "1 in %lu" TTE_BLACK_TAG
+        TTE_RED_TAG "+15 " TTE_BLACK_TAG "Mult\n" TTE_GREEN_TAG "%lu in %lu" TTE_BLACK_TAG
                     " chance destroyed at end of round",
+        (unsigned long)mod_get_probability_numerator(1),
         (unsigned long)denom
     );
     return mod_print_desc(desc, dest_rect);
@@ -226,7 +231,7 @@ MOD_DECLARE_EFFECT(vc_gros_michel_effect)
     {
         u32 denom = vc_get_gros_michel_denom();
         JokerEffect* effect = mod_prepare_effect(joker_effect);
-        if (denom > 0 && rng_get_u32(RNG_SEQ_MOD_JOKERS) % denom == 0)
+        if (denom > 0 && mod_roll_probability(1, denom, RNG_SEQ_MOD_JOKERS))
         {
             mod_ban_joker_in_shop(joker->id);
             int cavendish_id = mod_find_joker_id_by_info(&vc_02_cavendish_joker_info);
@@ -266,11 +271,15 @@ MOD_REGISTER_PACK_JOKER(
 MOD_DECLARE_DESC(vc_cavendish_desc)
 {
     (void)joker;
-    return mod_print_desc(
-        TTE_RED_TAG "X3 " TTE_BLACK_TAG "Mult\n" TTE_GREEN_TAG "1 in 1000" TTE_BLACK_TAG
+    char desc[160];
+    snprintf(
+        desc,
+        sizeof(desc),
+        TTE_RED_TAG "X3 " TTE_BLACK_TAG "Mult\n" TTE_GREEN_TAG "%lu in 1000" TTE_BLACK_TAG
                     " chance destroyed at end of round",
-        dest_rect
+        (unsigned long)mod_get_probability_numerator(1)
     );
+    return mod_print_desc(desc, dest_rect);
 }
 
 MOD_DECLARE_EFFECT(vc_cavendish_effect)
@@ -288,7 +297,7 @@ MOD_DECLARE_EFFECT(vc_cavendish_effect)
     if (joker_event == JOKER_EVENT_ON_ROUND_END)
     {
         JokerEffect* effect = mod_prepare_effect(joker_effect);
-        if (rng_get_u32(RNG_SEQ_MOD_JOKERS) % 1000 == 0)
+        if (mod_roll_probability(1, 1000, RNG_SEQ_MOD_JOKERS))
         {
             effect->expire = true;
             effect->message = "Extinct!";
@@ -1291,4 +1300,208 @@ MOD_REGISTER_PACK_JOKER(
     0,
     vc_obelisk_desc,
     vc_obelisk_effect
+);
+
+/*******************************************************************************
+ * 22. Credit Card (Common, $1) — Go up to -$20 in debt
+ ******************************************************************************/
+MOD_DECLARE_DESC(vc_credit_card_desc)
+{
+    (void)joker;
+    return mod_print_desc(
+        TTE_BLACK_TAG "Go up to " TTE_RED_TAG "-$20" TTE_BLACK_TAG " in debt",
+        dest_rect
+    );
+}
+
+MOD_DECLARE_EFFECT(vc_credit_card_effect)
+{
+    (void)joker;
+    (void)scored_card;
+    (void)joker_effect;
+
+    if (joker_event == JOKER_EVENT_ON_JOKER_ACQUIRED)
+    {
+        mod_add_debt_limit(20);
+    }
+    else if (joker_event == JOKER_EVENT_ON_JOKER_REMOVED)
+    {
+        mod_add_debt_limit(-20);
+    }
+
+    return JOKER_EFFECT_FLAG_NONE;
+}
+
+MOD_REGISTER_PACK_JOKER(
+    vanilla_completed,
+    vc_21_credit_card,
+    "Credit Card",
+    COMMON_JOKER,
+    1,
+    vc_credit_cardTiles,
+    vc_credit_cardPal,
+    0,
+    vc_credit_card_desc,
+    vc_credit_card_effect
+);
+
+/*******************************************************************************
+ * 23. Ceremonial Dagger (Uncommon, $6) — On Blind select, destroy right Joker
+ *     and permanently add double its sell value to this Mult
+ ******************************************************************************/
+MOD_DECLARE_DESC(vc_ceremonial_dagger_desc)
+{
+    char desc[256];
+    s32 bonus = (joker->persistent_state > 0) ? joker->persistent_state : 0;
+    snprintf(
+        desc,
+        sizeof(desc),
+        TTE_BLACK_TAG "On Blind select, destroy right " TTE_YELLOW_TAG "Joker" TTE_BLACK_TAG
+                      ", gain 2X sell value Mult\n(Currently " TTE_RED_TAG "+%ld" TTE_BLACK_TAG ")",
+        (long)bonus
+    );
+    return mod_print_desc(desc, dest_rect);
+}
+
+MOD_DECLARE_EFFECT(vc_ceremonial_dagger_effect)
+{
+    (void)scored_card;
+
+    if (joker_event == JOKER_EVENT_ON_JOKER_CREATED)
+    {
+        joker->persistent_state = 0;
+        return JOKER_EFFECT_FLAG_NONE;
+    }
+
+    if (joker_event == JOKER_EVENT_ON_BLIND_SELECTED)
+    {
+        if (mod_is_copy_joker(joker))
+        {
+            return JOKER_EFFECT_FLAG_NONE;
+        }
+
+        int sell_val = 0;
+        if (mod_destroy_joker_to_right(joker, &sell_val))
+        {
+            int mult_gain = sell_val * 2;
+            joker->persistent_state += mult_gain;
+
+            static char s_dagger_msg[24];
+            snprintf(s_dagger_msg, sizeof(s_dagger_msg), "+%d Mult", mult_gain);
+            JokerEffect* effect = mod_prepare_effect(joker_effect);
+            effect->message = s_dagger_msg;
+            return JOKER_EFFECT_FLAG_MESSAGE;
+        }
+        return JOKER_EFFECT_FLAG_NONE;
+    }
+
+    if (joker_event == JOKER_EVENT_INDEPENDENT && joker->persistent_state > 0)
+    {
+        JokerEffect* effect = mod_prepare_effect(joker_effect);
+        effect->mult = (u32)joker->persistent_state;
+        return JOKER_EFFECT_FLAG_MULT;
+    }
+
+    return JOKER_EFFECT_FLAG_NONE;
+}
+
+MOD_REGISTER_PACK_JOKER(
+    vanilla_completed,
+    vc_22_ceremonial_dagger,
+    "Ceremonial Dagger",
+    UNCOMMON_JOKER,
+    6,
+    vc_ceremonial_daggerTiles,
+    vc_ceremonial_daggerPal,
+    0,
+    vc_ceremonial_dagger_desc,
+    vc_ceremonial_dagger_effect
+);
+
+/*******************************************************************************
+ * 24. Faceless Joker (Common, $4) — Earn $5 if 3+ face cards discarded at once
+ ******************************************************************************/
+MOD_DECLARE_DESC(vc_faceless_joker_desc)
+{
+    (void)joker;
+    return mod_print_desc(
+        TTE_BLACK_TAG "Earn " TTE_YELLOW_TAG "$5" TTE_BLACK_TAG " if " TTE_YELLOW_TAG
+                      "3" TTE_BLACK_TAG " or more " TTE_YELLOW_TAG "face" TTE_BLACK_TAG
+                      " cards are discarded at the same time",
+        dest_rect
+    );
+}
+
+MOD_DECLARE_EFFECT(vc_faceless_joker_effect)
+{
+    (void)joker;
+    (void)scored_card;
+    MOD_SCORE_ON_EVENT_ONLY(JOKER_EVENT_ON_HAND_DISCARDED, joker_event);
+
+    if (mod_get_discarded_face_count() >= 3)
+    {
+        JokerEffect* effect = mod_prepare_effect(joker_effect);
+        effect->money = 5;
+        return JOKER_EFFECT_FLAG_MONEY;
+    }
+
+    return JOKER_EFFECT_FLAG_NONE;
+}
+
+MOD_REGISTER_PACK_JOKER(
+    vanilla_completed,
+    vc_23_faceless_joker,
+    "Faceless Joker",
+    COMMON_JOKER,
+    4,
+    vc_facelessTiles,
+    vc_facelessPal,
+    0,
+    vc_faceless_joker_desc,
+    vc_faceless_joker_effect
+);
+
+/*******************************************************************************
+ * 25. Oops! All 6s (Uncommon, $4) — Doubles all listed probabilities
+ ******************************************************************************/
+MOD_DECLARE_DESC(vc_oops_all_6s_desc)
+{
+    (void)joker;
+    return mod_print_desc(
+        TTE_BLACK_TAG "Doubles all " TTE_GREEN_TAG "listed probabilities" TTE_BLACK_TAG
+                      "\n(ex: " TTE_GREEN_TAG "1 in 3" TTE_BLACK_TAG " to " TTE_GREEN_TAG
+                      "2 in 3" TTE_BLACK_TAG ")",
+        dest_rect
+    );
+}
+
+MOD_DECLARE_EFFECT(vc_oops_all_6s_effect)
+{
+    (void)joker;
+    (void)scored_card;
+    (void)joker_effect;
+
+    if (joker_event == JOKER_EVENT_ON_JOKER_ACQUIRED)
+    {
+        mod_add_probability_doubler_source(1);
+    }
+    else if (joker_event == JOKER_EVENT_ON_JOKER_REMOVED)
+    {
+        mod_add_probability_doubler_source(-1);
+    }
+
+    return JOKER_EFFECT_FLAG_NONE;
+}
+
+MOD_REGISTER_PACK_JOKER(
+    vanilla_completed,
+    vc_24_oops_all_6s,
+    "Oops! All 6s",
+    UNCOMMON_JOKER,
+    4,
+    vc_opps_all_6Tiles,
+    vc_opps_all_6Pal,
+    0,
+    vc_oops_all_6s_desc,
+    vc_oops_all_6s_effect
 );
