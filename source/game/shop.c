@@ -1429,13 +1429,18 @@ static void shop_show_item_desc_on_update(void)
     // Anim end
     else if (s_timer == TM_SHOW_ITEM_DESC_WAIT + 1)
     {
-        // Print the Item's name
+        // Print the Item's name (clamp centering pad >= 0 so long names never underflow size_t)
         const char* item_name = item_get_name(s_description_item);
+        int name_pad = (rect_width(&ITEM_NAME_TEXT_RECT) - (int)strlen(item_name)) / 2;
+        if (name_pad < 0)
+        {
+            name_pad = 0;
+        }
         tte_printf(
             TTE_WHITE_TAG "#{P:%d,%d}%*s%s",
             ITEM_NAME_TEXT_RECT.left * TILE_SIZE,
             ITEM_NAME_TEXT_RECT.top * TILE_SIZE,
-            (rect_width(&ITEM_NAME_TEXT_RECT) - strlen(item_name)) / 2,
+            name_pad,
             "",
             item_name
         );
@@ -1448,11 +1453,16 @@ static void shop_show_item_desc_on_update(void)
         // set, in case there is any lag
         ItemDescSubtypeInfo item_subtype_info = item_get_subtype_info(s_description_item);
         const char* subtype_str = item_subtype_info.name_str;
+        int subtype_pad = (rect_width(&ITEM_DESC_TEXT_RECT) - (int)strlen(subtype_str)) / 2;
+        if (subtype_pad < 0)
+        {
+            subtype_pad = 0;
+        }
         tte_printf(
             TTE_WHITE_TAG "#{P:%d,%d}%*s%s",
             ITEM_DESC_TEXT_RECT.left * TILE_SIZE,
             (ITEM_DESC_TEXT_RECT.bottom - desc_bottom_offset - 1) * TILE_SIZE,
-            (rect_width(&ITEM_DESC_TEXT_RECT) - strlen(subtype_str)) / 2,
+            subtype_pad,
             "",
             subtype_str
         );

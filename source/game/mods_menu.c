@@ -320,8 +320,8 @@ static void mods_menu_draw_pack_details(void)
 
     if (has_cfg)
     {
-        tte_printf("#{P:16,96}" TTE_YELLOW_TAG "%-13.13s", meta_buf);
-        tte_printf("#{P:128,96}" TTE_GREEN_TAG "R:Cfg");
+        tte_printf("#{P:16,96}" TTE_YELLOW_TAG "%-15.15s", meta_buf);
+        tte_printf("#{P:136,96}" TTE_GREEN_TAG "R:Cfg");
         tte_printf("#{P:176,96}" TTE_WHITE_TAG "%6s", page_buf);
     }
     else

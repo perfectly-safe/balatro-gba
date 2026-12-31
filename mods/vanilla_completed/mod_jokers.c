@@ -1,7 +1,7 @@
 /**
  * @file mod_jokers.c
  *
- * @brief "Vanilla Completed" modpack — 37 vanilla Balatro Jokers (excluding Tarot, Planet,
+ * @brief "Vanilla Completed" modpack — 41 vanilla Balatro Jokers (excluding Tarot, Planet,
  *        Spectral, and Card Enhancement dependencies) with custom user-drawn pixel art.
  *
  * Build with: `make MODS=vanilla_completed` or `make MODS=all`
@@ -19,12 +19,15 @@
 #include "vc_chaos_the_clown.h"
 #include "vc_cloud_9.h"
 #include "vc_credit_card.h"
+#include "vc_delayed_gratification.h"
 #include "vc_faceless.h"
 #include "vc_flash_card.h"
+#include "vc_gift_card.h"
 #include "vc_golden_joker.h"
 #include "vc_green_joker.h"
 #include "vc_gros_michel.h"
 #include "vc_hit_the_road.h"
+#include "vc_ice_cream.h"
 #include "vc_idol.h"
 #include "vc_invisible_joker.h"
 #include "vc_juggler.h"
@@ -43,6 +46,7 @@
 #include "vc_square_joker.h"
 #include "vc_supernova.h"
 #include "vc_swashbuckler.h"
+#include "vc_troubadour.h"
 #include "vc_turtle_bean.h"
 #include "vc_wee_joker.h"
 
@@ -102,9 +106,9 @@ MOD_DEFINE_PACK_EX(
     vanilla_completed,
     "vanilla_completed",
     "Vanilla Completed",
-    "perfectly-safe",
-    "1.1",
-    "37 vanilla Balatro Jokers with custom pixel art",
+    "Ludere",
+    "1.2",
+    "41 vanilla Balatro Jokers with custom pixel art",
     true,
     GBALATRO_GAME_VERSION,
     vc_config_options,
@@ -2416,4 +2420,254 @@ MOD_REGISTER_PACK_JOKER(
     0,
     vc_chaos_the_clown_desc,
     vc_chaos_the_clown_effect
+);
+
+/*******************************************************************************
+ * 38. Delayed Gratification (Common, $4) — Earn $2 per discard if no discards
+ *     are used by end of the round
+ ******************************************************************************/
+MOD_DECLARE_DESC(vc_delayed_gratification_desc)
+{
+    (void)joker;
+    return mod_print_desc(
+        TTE_BLACK_TAG "Earn " TTE_YELLOW_TAG "$2" TTE_BLACK_TAG " per " TTE_RED_TAG
+                      "discard" TTE_BLACK_TAG " if no discards are used by end of round",
+        dest_rect
+    );
+}
+
+MOD_DECLARE_EFFECT(vc_delayed_gratification_effect)
+{
+    (void)joker;
+    (void)scored_card;
+    MOD_SCORE_ON_EVENT_ONLY(JOKER_EVENT_ON_ROUND_END, joker_event);
+
+    int base_discards = game_get_base_discards();
+    if (g_game_vars.discards > 0 && g_game_vars.discards >= base_discards)
+    {
+        JokerEffect* effect = mod_prepare_effect(joker_effect);
+        effect->money = 2 * g_game_vars.discards;
+        return JOKER_EFFECT_FLAG_MONEY;
+    }
+
+    return JOKER_EFFECT_FLAG_NONE;
+}
+
+MOD_REGISTER_PACK_JOKER(
+    vanilla_completed,
+    vc_37_delayed_gratification,
+    // Keep <= 17 chars to avoid unsigned centering underflow in upstream shop.c ITEM_NAME_TEXT_RECT
+    "Delayed Grat.",
+    COMMON_JOKER,
+    4,
+    vc_delayed_gratificationTiles,
+    vc_delayed_gratificationPal,
+    0,
+    vc_delayed_gratification_desc,
+    vc_delayed_gratification_effect
+);
+
+/*******************************************************************************
+ * 39. Gift Card (Uncommon, $6) — Add $1 of sell value to every Joker at end
+ *     of round
+ ******************************************************************************/
+static void vc_add_joker_sell_value(Joker* target, int delta)
+{
+    if (target == NULL || delta <= 0)
+    {
+        return;
+    }
+    // joker_get_sell_value() returns max(1, value / 2), so set value = (sell + delta) * 2
+    int next_val = (joker_get_sell_value(target) + delta) * 2;
+    target->value = (next_val > 255) ? 255 : (u8)next_val;
+}
+
+MOD_DECLARE_DESC(vc_gift_card_desc)
+{
+    (void)joker;
+    return mod_print_desc(
+        TTE_BLACK_TAG "Add " TTE_YELLOW_TAG "$1" TTE_BLACK_TAG " of " TTE_YELLOW_TAG
+                      "sell value" TTE_BLACK_TAG " to every " TTE_YELLOW_TAG "Joker" TTE_BLACK_TAG
+                      " at end of round",
+        dest_rect
+    );
+}
+
+MOD_DECLARE_EFFECT(vc_gift_card_effect)
+{
+    (void)scored_card;
+
+    if (joker_event == JOKER_EVENT_ON_JOKER_ACQUIRED && joker->persistent_state > 0)
+    {
+        // Restore Gift Card's own accumulated sell value across SRAM reload
+        vc_add_joker_sell_value(joker, joker->persistent_state);
+        return JOKER_EFFECT_FLAG_NONE;
+    }
+
+    MOD_SCORE_ON_EVENT_ONLY(JOKER_EVENT_ON_ROUND_END, joker_event);
+
+    if (mod_is_copy_joker(joker))
+    {
+        return JOKER_EFFECT_FLAG_NONE;
+    }
+
+    // shortcut: other Jokers' sell value increases do not persist across SRAM reload because
+    // SaveGame does not store Joker.value; upgrade when SaveGame persists per-joker sell bonus
+    List* jokers = get_jokers_list();
+    if (jokers != NULL)
+    {
+        ListItr itr = list_itr_create(jokers);
+        JokerObject* obj;
+        while ((obj = list_itr_next(&itr)))
+        {
+            if (obj->joker != NULL)
+            {
+                vc_add_joker_sell_value(obj->joker, 1);
+            }
+        }
+    }
+
+    joker->persistent_state++;
+
+    JokerEffect* effect = mod_prepare_effect(joker_effect);
+    effect->message = "Value Up!";
+    return JOKER_EFFECT_FLAG_MESSAGE;
+}
+
+MOD_REGISTER_PACK_JOKER(
+    vanilla_completed,
+    vc_38_gift_card,
+    "Gift Card",
+    UNCOMMON_JOKER,
+    6,
+    vc_gift_cardTiles,
+    vc_gift_cardPal,
+    0,
+    vc_gift_card_desc,
+    vc_gift_card_effect
+);
+
+/*******************************************************************************
+ * 40. Ice Cream (Common, $5) — +100 Chips, -5 Chips for every hand played
+ ******************************************************************************/
+MOD_DECLARE_DESC(vc_ice_cream_desc)
+{
+    char desc[256];
+    s32 chips = (joker != NULL) ? joker->persistent_state : 100;
+    snprintf(
+        desc,
+        sizeof(desc),
+        TTE_BLUE_TAG "+%ld" TTE_BLACK_TAG " Chips\n" TTE_BLUE_TAG "-5" TTE_BLACK_TAG
+                     " Chips for every hand played",
+        (long)chips
+    );
+    return mod_print_desc(desc, dest_rect);
+}
+
+MOD_DECLARE_EFFECT(vc_ice_cream_effect)
+{
+    (void)scored_card;
+
+    if (joker_event == JOKER_EVENT_ON_JOKER_CREATED)
+    {
+        joker->persistent_state = 100;
+        return JOKER_EFFECT_FLAG_NONE;
+    }
+
+    if (joker_event == JOKER_EVENT_INDEPENDENT && joker->persistent_state > 0)
+    {
+        JokerEffect* effect = mod_prepare_effect(joker_effect);
+        effect->chips = (u32)joker->persistent_state;
+        return JOKER_EFFECT_FLAG_CHIPS;
+    }
+
+    if (joker_event == JOKER_EVENT_ON_HAND_SCORED_END && !mod_is_copy_joker(joker))
+    {
+        joker->persistent_state -= 5;
+        JokerEffect* effect = mod_prepare_effect(joker_effect);
+        if (joker->persistent_state <= 0)
+        {
+            joker->persistent_state = 0;
+            effect->expire = true;
+            effect->message = "Melted!";
+            return JOKER_EFFECT_FLAG_EXPIRE | JOKER_EFFECT_FLAG_MESSAGE;
+        }
+
+        effect->message = "-5 Chips";
+        return JOKER_EFFECT_FLAG_MESSAGE;
+    }
+
+    return JOKER_EFFECT_FLAG_NONE;
+}
+
+MOD_REGISTER_PACK_JOKER_EX(
+    vanilla_completed,
+    vc_39_ice_cream,
+    "Ice Cream",
+    COMMON_JOKER,
+    5,
+    true,
+    true,
+    vc_ice_creamTiles,
+    vc_ice_creamPal,
+    0,
+    vc_ice_cream_desc,
+    vc_ice_cream_effect
+);
+
+/*******************************************************************************
+ * 41. Troubadour (Uncommon, $6) — +2 hand size, -1 hand each round
+ ******************************************************************************/
+MOD_DECLARE_DESC(vc_troubadour_desc)
+{
+    (void)joker;
+    return mod_print_desc(
+        TTE_YELLOW_TAG "+2" TTE_BLACK_TAG " hand size,\n" TTE_BLUE_TAG "-1" TTE_BLACK_TAG
+                       " hand each round",
+        dest_rect
+    );
+}
+
+MOD_DECLARE_EFFECT(vc_troubadour_effect)
+{
+    (void)scored_card;
+
+    if (joker_event == JOKER_EVENT_ON_JOKER_ACQUIRED)
+    {
+        mod_add_hand_size_bonus(2);
+        return JOKER_EFFECT_FLAG_NONE;
+    }
+
+    if (joker_event == JOKER_EVENT_ON_JOKER_REMOVED)
+    {
+        mod_add_hand_size_bonus(-2);
+        return JOKER_EFFECT_FLAG_NONE;
+    }
+
+    if (joker_event == JOKER_EVENT_ON_BLIND_SELECTED && !mod_is_copy_joker(joker))
+    {
+        if (g_game_vars.hands > 1)
+        {
+            g_game_vars.hands--;
+            display_hands();
+            JokerEffect* effect = mod_prepare_effect(joker_effect);
+            effect->message = "-1 Hand";
+            return JOKER_EFFECT_FLAG_MESSAGE;
+        }
+    }
+
+    return JOKER_EFFECT_FLAG_NONE;
+}
+
+MOD_REGISTER_PACK_JOKER(
+    vanilla_completed,
+    vc_40_troubadour,
+    "Troubadour",
+    UNCOMMON_JOKER,
+    6,
+    vc_troubadourTiles,
+    vc_troubadourPal,
+    0,
+    vc_troubadour_desc,
+    vc_troubadour_effect
 );
