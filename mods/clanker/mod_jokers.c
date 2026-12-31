@@ -175,7 +175,7 @@ MOD_DEFINE_PACK_EX(
     clanker,
     "clanker",
     "Clanker Edition",
-    "Bin",
+    "perfectly-safe",
     "1.0",
     "14 custom non-vanilla Clanker Jokers",
     true,

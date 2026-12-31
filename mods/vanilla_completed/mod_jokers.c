@@ -102,7 +102,7 @@ MOD_DEFINE_PACK_EX(
     vanilla_completed,
     "vanilla_completed",
     "Vanilla Completed",
-    "Bin",
+    "perfectly-safe",
     "1.1",
     "37 vanilla Balatro Jokers with custom pixel art",
     true,
