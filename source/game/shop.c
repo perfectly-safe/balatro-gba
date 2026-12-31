@@ -299,6 +299,12 @@ void shop_set_reroll_cost(int cost)
 
 void shop_print_reroll_cost(void)
 {
+    if (shop_sm.state == GAME_SHOP_PACK_OPEN || shop_sm.state == GAME_SHOP_PRESENTATION ||
+        shop_sm.state == GAME_SHOP_SHOW_ITEM_DESC)
+    {
+        return;
+    }
+
     tte_erase_rect_wrapper(SHOP_REROLL_RECT);
     tte_printf(
         "#{P:%d,%d; cx:0x%X000}$%d",
@@ -1089,13 +1095,13 @@ static void shop_presentation_on_complete(void)
         item_dispose(&s_presented_voucher);
     }
 
+    s_timer = TM_ZERO;
+    state_machine_change_state(&shop_sm, GAME_SHOP_ACTIVE);
+
     shop_sync_bottom_row_selection();
     shop_refresh_prices();
     shop_print_reroll_cost();
     display_deck_size_max();
-
-    s_timer = TM_ZERO;
-    state_machine_change_state(&shop_sm, GAME_SHOP_ACTIVE);
 }
 
 /**
@@ -1200,13 +1206,13 @@ static void shop_pack_on_outro_start(void)
 
 static void shop_pack_on_complete(void)
 {
+    s_timer = TM_ZERO;
+    state_machine_change_state(&shop_sm, GAME_SHOP_ACTIVE);
+
     shop_sync_bottom_row_selection();
     shop_refresh_prices();
     shop_print_reroll_cost();
     display_deck_size_max();
-
-    s_timer = TM_ZERO;
-    state_machine_change_state(&shop_sm, GAME_SHOP_ACTIVE);
 }
 
 void shop_open_pack(PackObject* pack_object)

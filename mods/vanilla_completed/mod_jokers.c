@@ -1,17 +1,22 @@
 /**
  * @file mod_jokers.c
  *
- * @brief "Vanilla Completed" modpack — 28 vanilla Balatro Jokers (excluding Tarot, Planet,
+ * @brief "Vanilla Completed" modpack — 37 vanilla Balatro Jokers (excluding Tarot, Planet,
  *        Spectral, and Card Enhancement dependencies) with custom user-drawn pixel art.
  *
  * Build with: `make MODS=vanilla_completed` or `make MODS=all`
  */
+#include "game/shop.h"
 #include "mod_api.h"
+#include "vc_arrowhead.h"
 #include "vc_baron.h"
+#include "vc_blood_stone.h"
 #include "vc_burglar.h"
 #include "vc_card_sharp.h"
+#include "vc_castle.h"
 #include "vc_cavendish.h"
 #include "vc_ceremonial_dagger.h"
+#include "vc_chaos_the_clown.h"
 #include "vc_cloud_9.h"
 #include "vc_credit_card.h"
 #include "vc_faceless.h"
@@ -20,6 +25,7 @@
 #include "vc_green_joker.h"
 #include "vc_gros_michel.h"
 #include "vc_hit_the_road.h"
+#include "vc_idol.h"
 #include "vc_invisible_joker.h"
 #include "vc_juggler.h"
 #include "vc_madness.h"
@@ -27,17 +33,23 @@
 #include "vc_mime.h"
 #include "vc_mr_bones.h"
 #include "vc_obelisk.h"
+#include "vc_onyx_agate.h"
 #include "vc_opps_all_6.h"
+#include "vc_riff_raff.h"
+#include "vc_rough_gem.h"
 #include "vc_runner.h"
 #include "vc_showman.h"
 #include "vc_smeared_joker.h"
 #include "vc_square_joker.h"
 #include "vc_supernova.h"
 #include "vc_swashbuckler.h"
+#include "vc_turtle_bean.h"
 #include "vc_wee_joker.h"
 
-// Forward-declare Cavendish JokerInfo so Gros Michel / config hook can unlock it
+// Forward-declare Cavendish and Chaos the Clown JokerInfos
 static const JokerInfo vc_02_cavendish_joker_info;
+static const JokerInfo vc_36_chaos_the_clown_joker_info;
+static int s_chaos_saved_reroll_cost = 0;
 
 enum VanillaCompletedConfigIdx
 {
@@ -75,6 +87,7 @@ static const ModConfigOption vc_config_options[VC_CFG_COUNT] = {
 
 static void vc_on_run_reset(const ModInfo* mod)
 {
+    s_chaos_saved_reroll_cost = 0;
     if (mod_get_cfg_int(mod, VC_CFG_CAVENDISH_POOL) == 1)
     {
         int cavendish_id = mod_find_joker_id_by_info(&vc_02_cavendish_joker_info);
@@ -90,8 +103,8 @@ MOD_DEFINE_PACK_EX(
     "vanilla_completed",
     "Vanilla Completed",
     "Bin",
-    "1.0",
-    "28 vanilla Balatro Jokers with custom pixel art",
+    "1.1",
+    "37 vanilla Balatro Jokers with custom pixel art",
     true,
     GBALATRO_GAME_VERSION,
     vc_config_options,
@@ -823,7 +836,7 @@ MOD_DECLARE_EFFECT(vc_wee_joker_effect)
 {
     if (joker_event == JOKER_EVENT_ON_CARD_SCORED && scored_card != NULL)
     {
-        if (!mod_is_copy_joker(joker) && mod_card_matches_rank(scored_card, TWO))
+        if (!mod_is_copy_joker(joker) && scored_card->rank == TWO)
         {
             joker->persistent_state += 8;
             JokerEffect* effect = mod_prepare_effect(joker_effect);
@@ -1652,4 +1665,755 @@ MOD_REGISTER_PACK_JOKER(
     0,
     vc_mr_bones_desc,
     vc_mr_bones_effect
+);
+
+/*******************************************************************************
+ * Shared suit / rank formatting helpers (Castle & The Idol)
+ ******************************************************************************/
+static const char* vc_suit_desc_colored(u8 suit)
+{
+    switch (suit)
+    {
+        case DIAMONDS:
+            return TTE_YELLOW_TAG "Diamonds";
+        case CLUBS:
+            return TTE_DARK_GREEN_TAG "Clubs";
+        case HEARTS:
+            return TTE_RED_TAG "Hearts";
+        case SPADES:
+        default:
+            return TTE_DARK_BLUE_TAG "Spades";
+    }
+}
+
+static char* vc_suit_popup_colored(u8 suit)
+{
+    switch (suit)
+    {
+        case DIAMONDS:
+            return TTE_YELLOW_TAG "Diamonds";
+        case CLUBS:
+            return TTE_GREEN_TAG "Clubs";
+        case HEARTS:
+            return TTE_RED_TAG "Hearts";
+        case SPADES:
+        default:
+            return TTE_BLUE_TAG "Spades";
+    }
+}
+
+static const char* vc_suit_popup_short_colored(u8 suit)
+{
+    switch (suit)
+    {
+        case DIAMONDS:
+            return TTE_YELLOW_TAG "Diam";
+        case CLUBS:
+            return TTE_GREEN_TAG "Club";
+        case HEARTS:
+            return TTE_RED_TAG "Heart";
+        case SPADES:
+        default:
+            return TTE_BLUE_TAG "Spade";
+    }
+}
+
+static const char* vc_rank_full_name(u8 rank)
+{
+    static const char* const NAMES[NUM_RANKS] = {
+        "2", "3", "4", "5", "6", "7", "8", "9", "10", "Jack", "Queen", "King", "Ace"
+    };
+    return (rank < NUM_RANKS) ? NAMES[rank] : "Ace";
+}
+
+static const char* vc_rank_short_name(u8 rank)
+{
+    static const char* const NAMES[NUM_RANKS] = {
+        "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A"
+    };
+    return (rank < NUM_RANKS) ? NAMES[rank] : "A";
+}
+
+/*******************************************************************************
+ * 29. Arrowhead (Uncommon, $7) — Played Spade cards give +50 Chips when scored
+ ******************************************************************************/
+MOD_DECLARE_DESC(vc_arrowhead_desc)
+{
+    (void)joker;
+    return mod_print_desc(
+        TTE_BLACK_TAG "Played cards with " TTE_SPADE_TAG TTE_BLACK_TAG "suit give " TTE_BLUE_TAG
+                      "+50" TTE_BLACK_TAG " Chips when scored",
+        dest_rect
+    );
+}
+
+MOD_DECLARE_EFFECT(vc_arrowhead_effect)
+{
+    (void)joker;
+    MOD_SCORE_ON_EVENT_ONLY_WITH_CARD(scored_card, JOKER_EVENT_ON_CARD_SCORED, joker_event);
+
+    if (mod_card_suits_match(scored_card->suit, SPADES))
+    {
+        JokerEffect* effect = mod_prepare_effect(joker_effect);
+        effect->chips = 50;
+        return JOKER_EFFECT_FLAG_CHIPS;
+    }
+
+    return JOKER_EFFECT_FLAG_NONE;
+}
+
+MOD_REGISTER_PACK_JOKER(
+    vanilla_completed,
+    vc_28_arrowhead,
+    "Arrowhead",
+    UNCOMMON_JOKER,
+    7,
+    vc_arrowheadTiles,
+    vc_arrowheadPal,
+    0,
+    vc_arrowhead_desc,
+    vc_arrowhead_effect
+);
+
+/*******************************************************************************
+ * 30. Bloodstone (Uncommon, $7) — 1 in 2 chance for played Heart cards to give
+ *     X1.5 Mult when scored
+ ******************************************************************************/
+MOD_DECLARE_DESC(vc_bloodstone_desc)
+{
+    (void)joker;
+    char desc[256];
+    u32 num = mod_get_probability_numerator(1);
+    snprintf(
+        desc,
+        sizeof(desc),
+        TTE_GREEN_TAG "%lu in 2" TTE_BLACK_TAG " chance for played cards with " TTE_RED_TAG
+                      "Heart" TTE_BLACK_TAG " suit to give " TTE_RED_TAG "X1.5" TTE_BLACK_TAG
+                      " Mult when scored",
+        (unsigned long)num
+    );
+    return mod_print_desc(desc, dest_rect);
+}
+
+MOD_DECLARE_EFFECT(vc_bloodstone_effect)
+{
+    (void)joker;
+    MOD_SCORE_ON_EVENT_ONLY_WITH_CARD(scored_card, JOKER_EVENT_ON_CARD_SCORED, joker_event);
+
+    if (mod_card_suits_match(scored_card->suit, HEARTS) &&
+        mod_roll_probability(1, 2, RNG_SEQ_MOD_JOKERS))
+    {
+        JokerEffect* effect = mod_prepare_effect(joker_effect);
+        effect->xmult_tenths = 15;
+        return JOKER_EFFECT_FLAG_XMULT_TENTHS;
+    }
+
+    return JOKER_EFFECT_FLAG_NONE;
+}
+
+MOD_REGISTER_PACK_JOKER_EX(
+    vanilla_completed,
+    vc_29_bloodstone,
+    "Bloodstone",
+    UNCOMMON_JOKER,
+    7,
+    true,
+    true,
+    vc_blood_stoneTiles,
+    vc_blood_stonePal,
+    0,
+    vc_bloodstone_desc,
+    vc_bloodstone_effect
+);
+
+/*******************************************************************************
+ * 31. Onyx Agate (Uncommon, $7) — Played Club cards give +7 Mult when scored
+ ******************************************************************************/
+MOD_DECLARE_DESC(vc_onyx_agate_desc)
+{
+    (void)joker;
+    return mod_print_desc(
+        TTE_BLACK_TAG "Played cards with " TTE_CLUB_TAG TTE_BLACK_TAG "suit give " TTE_RED_TAG
+                      "+7" TTE_BLACK_TAG " Mult when scored",
+        dest_rect
+    );
+}
+
+MOD_DECLARE_EFFECT(vc_onyx_agate_effect)
+{
+    (void)joker;
+    MOD_SCORE_ON_EVENT_ONLY_WITH_CARD(scored_card, JOKER_EVENT_ON_CARD_SCORED, joker_event);
+
+    if (mod_card_suits_match(scored_card->suit, CLUBS))
+    {
+        JokerEffect* effect = mod_prepare_effect(joker_effect);
+        effect->mult = 7;
+        return JOKER_EFFECT_FLAG_MULT;
+    }
+
+    return JOKER_EFFECT_FLAG_NONE;
+}
+
+MOD_REGISTER_PACK_JOKER(
+    vanilla_completed,
+    vc_30_onyx_agate,
+    "Onyx Agate",
+    UNCOMMON_JOKER,
+    7,
+    vc_onyx_agateTiles,
+    vc_onyx_agatePal,
+    0,
+    vc_onyx_agate_desc,
+    vc_onyx_agate_effect
+);
+
+/*******************************************************************************
+ * 32. Rough Gem (Uncommon, $7) — Played Diamond cards earn $1 when scored
+ ******************************************************************************/
+MOD_DECLARE_DESC(vc_rough_gem_desc)
+{
+    (void)joker;
+    return mod_print_desc(
+        TTE_BLACK_TAG "Played cards with " TTE_DIAMOND_TAG TTE_BLACK_TAG "suit earn " TTE_YELLOW_TAG
+                      "$1" TTE_BLACK_TAG " when scored",
+        dest_rect
+    );
+}
+
+MOD_DECLARE_EFFECT(vc_rough_gem_effect)
+{
+    (void)joker;
+    MOD_SCORE_ON_EVENT_ONLY_WITH_CARD(scored_card, JOKER_EVENT_ON_CARD_SCORED, joker_event);
+
+    if (mod_card_suits_match(scored_card->suit, DIAMONDS))
+    {
+        JokerEffect* effect = mod_prepare_effect(joker_effect);
+        effect->money = 1;
+        return JOKER_EFFECT_FLAG_MONEY;
+    }
+
+    return JOKER_EFFECT_FLAG_NONE;
+}
+
+MOD_REGISTER_PACK_JOKER(
+    vanilla_completed,
+    vc_31_rough_gem,
+    "Rough Gem",
+    UNCOMMON_JOKER,
+    7,
+    vc_rough_gemTiles,
+    vc_rough_gemPal,
+    0,
+    vc_rough_gem_desc,
+    vc_rough_gem_effect
+);
+
+/*******************************************************************************
+ * 33. Turtle Bean (Uncommon, $6) — +5 hand size, reduces by 1 every round
+ ******************************************************************************/
+MOD_DECLARE_DESC(vc_turtle_bean_desc)
+{
+    char desc[256];
+    s32 bonus = (joker != NULL) ? joker->persistent_state : 5;
+    snprintf(
+        desc,
+        sizeof(desc),
+        TTE_YELLOW_TAG "+%ld" TTE_BLACK_TAG " hand size, reduces by " TTE_RED_TAG "1" TTE_BLACK_TAG
+                       " every round",
+        (long)bonus
+    );
+    return mod_print_desc(desc, dest_rect);
+}
+
+MOD_DECLARE_EFFECT(vc_turtle_bean_effect)
+{
+    (void)scored_card;
+
+    if (joker_event == JOKER_EVENT_ON_JOKER_CREATED)
+    {
+        joker->persistent_state = 5;
+        return JOKER_EFFECT_FLAG_NONE;
+    }
+
+    if (joker_event == JOKER_EVENT_ON_JOKER_ACQUIRED)
+    {
+        if (joker->persistent_state > 0)
+        {
+            mod_add_hand_size_bonus(joker->persistent_state);
+        }
+        return JOKER_EFFECT_FLAG_NONE;
+    }
+
+    if (joker_event == JOKER_EVENT_ON_JOKER_REMOVED)
+    {
+        if (joker->persistent_state > 0)
+        {
+            mod_add_hand_size_bonus(-joker->persistent_state);
+        }
+        return JOKER_EFFECT_FLAG_NONE;
+    }
+
+    if (joker_event == JOKER_EVENT_ON_ROUND_END && !mod_is_copy_joker(joker))
+    {
+        if (joker->persistent_state > 0)
+        {
+            joker->persistent_state--;
+            mod_add_hand_size_bonus(-1);
+
+            JokerEffect* effect = mod_prepare_effect(joker_effect);
+            if (joker->persistent_state <= 0)
+            {
+                effect->expire = true;
+                effect->message = "Eaten!";
+                return JOKER_EFFECT_FLAG_EXPIRE | JOKER_EFFECT_FLAG_MESSAGE;
+            }
+
+            effect->message = "-1";
+            return JOKER_EFFECT_FLAG_MESSAGE;
+        }
+    }
+
+    return JOKER_EFFECT_FLAG_NONE;
+}
+
+MOD_REGISTER_PACK_JOKER_EX(
+    vanilla_completed,
+    vc_32_turtle_bean,
+    "Turtle Bean",
+    UNCOMMON_JOKER,
+    6,
+    true,
+    true,
+    vc_turtle_beanTiles,
+    vc_turtle_beanPal,
+    0,
+    vc_turtle_bean_desc,
+    vc_turtle_bean_effect
+);
+
+/*******************************************************************************
+ * 34. Riff-raff (Common, $6) — When Blind is selected, create 2 Common Jokers
+ *     (Must have room)
+ ******************************************************************************/
+MOD_DECLARE_DESC(vc_riff_raff_desc)
+{
+    (void)joker;
+    return mod_print_desc(
+        TTE_BLACK_TAG "When " TTE_YELLOW_TAG "Blind" TTE_BLACK_TAG " is selected, create "
+                      TTE_YELLOW_TAG "2" TTE_BLACK_TAG " " TTE_BLUE_TAG "Common" TTE_BLACK_TAG
+                      " Jokers\n(Must have room)",
+        dest_rect
+    );
+}
+
+MOD_DECLARE_EFFECT(vc_riff_raff_effect)
+{
+    (void)joker;
+    (void)scored_card;
+    MOD_SCORE_ON_EVENT_ONLY(JOKER_EVENT_ON_BLIND_SELECTED, joker_event);
+
+    List* owned = get_jokers_list();
+    Item* capacity_probe = (owned != NULL) ? (Item*)list_get_at_idx(owned, 0) : NULL;
+    int spawned = 0;
+
+    for (int i = 0; i < 2; i++)
+    {
+        if (capacity_probe == NULL || !joker_object_can_acquire(capacity_probe))
+        {
+            break;
+        }
+
+        int rolled_id = joker_roll_id(COMMON_JOKER, RNG_SEQ_MOD_JOKERS);
+        Joker* created = joker_new((u8)rolled_id);
+        if (created == NULL)
+        {
+            break;
+        }
+
+        JokerObject* created_obj = joker_object_new(created);
+        if (created_obj == NULL)
+        {
+            joker_destroy(&created);
+            break;
+        }
+
+        joker_set_rollable(rolled_id, false);
+        created_obj->is_owned = true;
+        created_obj->x = int2fx(120);
+        created_obj->y = int2fx(0);
+        joker_object_add_to_owned((Item*)created_obj);
+        spawned++;
+    }
+
+    if (spawned > 0)
+    {
+        JokerEffect* effect = mod_prepare_effect(joker_effect);
+        effect->message = (spawned == 2) ? "+2 Jokers" : "+1 Joker";
+        return JOKER_EFFECT_FLAG_MESSAGE;
+    }
+
+    return JOKER_EFFECT_FLAG_NONE;
+}
+
+MOD_REGISTER_PACK_JOKER(
+    vanilla_completed,
+    vc_33_riff_raff,
+    "Riff-raff",
+    COMMON_JOKER,
+    6,
+    vc_riff_raffTiles,
+    vc_riff_raffPal,
+    0,
+    vc_riff_raff_desc,
+    vc_riff_raff_effect
+);
+
+/*******************************************************************************
+ * 35. Castle (Uncommon, $6) — Gains +3 Chips per discarded <Suit> card,
+ *     suit changes every round
+ ******************************************************************************/
+static inline u8 vc_castle_get_suit(const Joker* joker)
+{
+    return (joker != NULL) ? (u8)(joker->persistent_state & 0x3) : SPADES;
+}
+
+static inline s32 vc_castle_get_chips(const Joker* joker)
+{
+    return (joker != NULL) ? (joker->persistent_state >> 2) : 0;
+}
+
+static inline void vc_castle_set_state(Joker* joker, s32 chips, u8 suit)
+{
+    joker->persistent_state = (chips << 2) | (s32)(suit & 0x3);
+}
+
+MOD_DECLARE_DESC(vc_castle_desc)
+{
+    char desc[256];
+    u8 suit = vc_castle_get_suit(joker);
+    s32 chips = vc_castle_get_chips(joker);
+    snprintf(
+        desc,
+        sizeof(desc),
+        TTE_BLUE_TAG "+3" TTE_BLACK_TAG " Chips per discarded %s" TTE_BLACK_TAG
+                     ", suit changes each round\n(Currently " TTE_BLUE_TAG "+%ld" TTE_BLACK_TAG ")",
+        vc_suit_desc_colored(suit),
+        (long)chips
+    );
+    return mod_print_desc(desc, dest_rect);
+}
+
+MOD_DECLARE_EFFECT(vc_castle_effect)
+{
+    if (joker_event == JOKER_EVENT_ON_JOKER_CREATED)
+    {
+        // shortcut: uniform over 4 suits while GBAlatro has no deck editing; switch to full-deck
+        // sampling once deck modification lands
+        u8 init_suit = (u8)(rng_get_u32(RNG_SEQ_MOD_JOKERS) % NUM_SUITS);
+        vc_castle_set_state(joker, 0, init_suit);
+        return JOKER_EFFECT_FLAG_NONE;
+    }
+
+    if (joker_event == JOKER_EVENT_ON_CARD_DISCARDED && scored_card != NULL)
+    {
+        u8 target_suit = vc_castle_get_suit(joker);
+        if (!mod_is_copy_joker(joker) && mod_card_suits_match(scored_card->suit, target_suit))
+        {
+            s32 new_chips = vc_castle_get_chips(joker) + 3;
+            vc_castle_set_state(joker, new_chips, target_suit);
+            JokerEffect* effect = mod_prepare_effect(joker_effect);
+            effect->message = "+3 Chips";
+            return JOKER_EFFECT_FLAG_MESSAGE;
+        }
+        return JOKER_EFFECT_FLAG_NONE;
+    }
+
+    if (joker_event == JOKER_EVENT_INDEPENDENT)
+    {
+        s32 chips = vc_castle_get_chips(joker);
+        if (chips > 0)
+        {
+            JokerEffect* effect = mod_prepare_effect(joker_effect);
+            effect->chips = (u32)chips;
+            return JOKER_EFFECT_FLAG_CHIPS;
+        }
+        return JOKER_EFFECT_FLAG_NONE;
+    }
+
+    if (joker_event == JOKER_EVENT_ON_ROUND_END && !mod_is_copy_joker(joker))
+    {
+        // shortcut: uniform over 4 suits while GBAlatro has no deck editing; switch to full-deck
+        // sampling once deck modification lands
+        u8 new_suit = (u8)(rng_get_u32(RNG_SEQ_MOD_JOKERS) % NUM_SUITS);
+        vc_castle_set_state(joker, vc_castle_get_chips(joker), new_suit);
+        JokerEffect* effect = mod_prepare_effect(joker_effect);
+        effect->message = vc_suit_popup_colored(new_suit);
+        return JOKER_EFFECT_FLAG_MESSAGE;
+    }
+
+    return JOKER_EFFECT_FLAG_NONE;
+}
+
+MOD_REGISTER_PACK_JOKER_EX(
+    vanilla_completed,
+    vc_34_castle,
+    "Castle",
+    UNCOMMON_JOKER,
+    6,
+    true,
+    true,
+    vc_castleTiles,
+    vc_castlePal,
+    0,
+    vc_castle_desc,
+    vc_castle_effect
+);
+
+/*******************************************************************************
+ * 36. The Idol (Uncommon, $6) — Each played <Rank> of <Suit> gives X2 Mult
+ *     when scored, card changes every round
+ ******************************************************************************/
+static inline u8 vc_idol_get_suit(const Joker* joker)
+{
+    return (joker != NULL) ? (u8)(joker->persistent_state & 0x3) : SPADES;
+}
+
+static inline u8 vc_idol_get_rank(const Joker* joker)
+{
+    u8 rank = (joker != NULL) ? (u8)((joker->persistent_state >> 2) & 0xF) : ACE;
+    return (rank < NUM_RANKS) ? rank : ACE;
+}
+
+static inline void vc_idol_set_state(Joker* joker, u8 rank, u8 suit)
+{
+    joker->persistent_state = ((s32)(rank % NUM_RANKS) << 2) | (s32)(suit & 0x3);
+}
+
+static char s_idol_round_end_popup[32];
+
+MOD_DECLARE_DESC(vc_the_idol_desc)
+{
+    char desc[256];
+    u8 rank = vc_idol_get_rank(joker);
+    u8 suit = vc_idol_get_suit(joker);
+    snprintf(
+        desc,
+        sizeof(desc),
+        TTE_BLACK_TAG "Each played " TTE_YELLOW_TAG "%s" TTE_BLACK_TAG " of %s" TTE_BLACK_TAG
+                      " gives " TTE_RED_TAG "X2" TTE_BLACK_TAG
+                      " Mult when scored, changes each round",
+        vc_rank_full_name(rank),
+        vc_suit_desc_colored(suit)
+    );
+    return mod_print_desc(desc, dest_rect);
+}
+
+MOD_DECLARE_EFFECT(vc_the_idol_effect)
+{
+    if (joker_event == JOKER_EVENT_ON_JOKER_CREATED)
+    {
+        // shortcut: uniform over 52 standard cards while GBAlatro has no deck editing; switch to
+        // full-deck sampling once deck modification lands
+        u32 pick = rng_get_u32(RNG_SEQ_MOD_JOKERS) % (NUM_RANKS * NUM_SUITS);
+        vc_idol_set_state(joker, (u8)(pick / NUM_SUITS), (u8)(pick % NUM_SUITS));
+        return JOKER_EFFECT_FLAG_NONE;
+    }
+
+    if (joker_event == JOKER_EVENT_ON_CARD_SCORED && scored_card != NULL)
+    {
+        if (scored_card->rank == vc_idol_get_rank(joker) &&
+            mod_card_suits_match(scored_card->suit, vc_idol_get_suit(joker)))
+        {
+            JokerEffect* effect = mod_prepare_effect(joker_effect);
+            effect->xmult = 2;
+            return JOKER_EFFECT_FLAG_XMULT;
+        }
+        return JOKER_EFFECT_FLAG_NONE;
+    }
+
+    if (joker_event == JOKER_EVENT_ON_ROUND_END && !mod_is_copy_joker(joker))
+    {
+        // shortcut: uniform over 52 standard cards while GBAlatro has no deck editing; switch to
+        // full-deck sampling once deck modification lands
+        u32 pick = rng_get_u32(RNG_SEQ_MOD_JOKERS) % (NUM_RANKS * NUM_SUITS);
+        u8 new_rank = (u8)(pick / NUM_SUITS);
+        u8 new_suit = (u8)(pick % NUM_SUITS);
+        vc_idol_set_state(joker, new_rank, new_suit);
+
+        snprintf(
+            s_idol_round_end_popup,
+            sizeof(s_idol_round_end_popup),
+            "%s %s",
+            vc_rank_short_name(new_rank),
+            vc_suit_popup_short_colored(new_suit)
+        );
+        JokerEffect* effect = mod_prepare_effect(joker_effect);
+        effect->message = s_idol_round_end_popup;
+        return JOKER_EFFECT_FLAG_MESSAGE;
+    }
+
+    return JOKER_EFFECT_FLAG_NONE;
+}
+
+MOD_REGISTER_PACK_JOKER_EX(
+    vanilla_completed,
+    vc_35_the_idol,
+    "The Idol",
+    UNCOMMON_JOKER,
+    6,
+    true,
+    true,
+    vc_idolTiles,
+    vc_idolPal,
+    0,
+    vc_the_idol_desc,
+    vc_the_idol_effect
+);
+
+/*******************************************************************************
+ * 37. Chaos the Clown (Common, $4) — 1 free Reroll per shop
+ ******************************************************************************/
+static void vc_chaos_redraw_reroll_cost(void)
+{
+    // Clear previous reroll digits before redrawing (handles "$10" -> "$0" shrink cleanly)
+    tte_erase_rect(88, 96, 112, 104);
+    shop_print_reroll_cost();
+}
+
+static int vc_chaos_count_ready(void)
+{
+    int chaos_id = mod_find_joker_id_by_info(&vc_36_chaos_the_clown_joker_info);
+    if (chaos_id == UNDEFINED)
+    {
+        return 0;
+    }
+
+    List* jokers = get_jokers_list();
+    if (jokers == NULL)
+    {
+        return 0;
+    }
+
+    int ready = 0;
+    ListItr itr = list_itr_create(jokers);
+    JokerObject* obj;
+    while ((obj = list_itr_next(&itr)))
+    {
+        if (obj->joker != NULL && obj->joker->id == chaos_id && obj->joker->persistent_state > 0)
+        {
+            ready++;
+        }
+    }
+
+    return ready;
+}
+
+static void vc_chaos_arm_free_reroll(bool print_now)
+{
+    int cur_cost = shop_get_reroll_cost();
+    if (cur_cost > 0)
+    {
+        s_chaos_saved_reroll_cost = cur_cost;
+        shop_set_reroll_cost(0);
+        if (print_now)
+        {
+            vc_chaos_redraw_reroll_cost();
+        }
+    }
+}
+
+static void vc_chaos_restore_if_none_ready(bool print_now)
+{
+    if (vc_chaos_count_ready() == 0 && s_chaos_saved_reroll_cost > 0)
+    {
+        shop_set_reroll_cost(s_chaos_saved_reroll_cost);
+        s_chaos_saved_reroll_cost = 0;
+        if (print_now)
+        {
+            vc_chaos_redraw_reroll_cost();
+        }
+    }
+}
+
+MOD_DECLARE_DESC(vc_chaos_the_clown_desc)
+{
+    (void)joker;
+    return mod_print_desc(
+        TTE_BLACK_TAG "1 free " TTE_GREEN_TAG "Reroll" TTE_BLACK_TAG " per shop",
+        dest_rect
+    );
+}
+
+MOD_DECLARE_EFFECT(vc_chaos_the_clown_effect)
+{
+    (void)scored_card;
+
+    if (joker_event == JOKER_EVENT_ON_JOKER_CREATED)
+    {
+        joker->persistent_state = 1;
+        return JOKER_EFFECT_FLAG_NONE;
+    }
+
+    if (joker_event == JOKER_EVENT_ON_JOKER_ACQUIRED)
+    {
+        joker->persistent_state = 1;
+        if (game_get_state() == GAME_STATE_SHOP)
+        {
+            vc_chaos_arm_free_reroll(true);
+        }
+        return JOKER_EFFECT_FLAG_NONE;
+    }
+
+    if (joker_event == JOKER_EVENT_ON_JOKER_REMOVED)
+    {
+        joker->persistent_state = 0;
+        vc_chaos_restore_if_none_ready(game_get_state() == GAME_STATE_SHOP);
+        return JOKER_EFFECT_FLAG_NONE;
+    }
+
+    if (joker_event == JOKER_EVENT_ON_ROUND_END && !mod_is_copy_joker(joker))
+    {
+        joker->persistent_state = 1;
+        vc_chaos_arm_free_reroll(false);
+        return JOKER_EFFECT_FLAG_NONE;
+    }
+
+    if (joker_event == JOKER_EVENT_ON_SHOP_REROLL && !mod_is_copy_joker(joker))
+    {
+        // Only consume one Chaos per free reroll (shop_reroll increments 0 -> 1 right before this)
+        if (joker->persistent_state > 0 && shop_get_reroll_cost() == 1 &&
+            s_chaos_saved_reroll_cost > 0)
+        {
+            joker->persistent_state = 0;
+            if (vc_chaos_count_ready() > 0)
+            {
+                shop_set_reroll_cost(0);
+                vc_chaos_redraw_reroll_cost();
+            }
+            else
+            {
+                shop_set_reroll_cost(s_chaos_saved_reroll_cost);
+                s_chaos_saved_reroll_cost = 0;
+                vc_chaos_redraw_reroll_cost();
+            }
+            JokerEffect* effect = mod_prepare_effect(joker_effect);
+            effect->message = "Free!";
+            return JOKER_EFFECT_FLAG_MESSAGE;
+        }
+    }
+
+    return JOKER_EFFECT_FLAG_NONE;
+}
+
+MOD_REGISTER_PACK_JOKER(
+    vanilla_completed,
+    vc_36_chaos_the_clown,
+    "Chaos the Clown",
+    COMMON_JOKER,
+    4,
+    vc_chaos_the_clownTiles,
+    vc_chaos_the_clownPal,
+    0,
+    vc_chaos_the_clown_desc,
+    vc_chaos_the_clown_effect
 );
