@@ -978,13 +978,19 @@ static inline void select_flush_and_straight_cards_in_played_hand(void)
 
     // Will be 4 if Four Fingers is in effect, otherwise 5
     int min_len = get_straight_and_flush_size();
+    int flush_min_len = min_len - game_get_hand_promote_steps();
+    if (flush_min_len < 1)
+    {
+        flush_min_len = 1;
+    }
 
     // if we have a flush in our hand
     if (get_hand_type() == FLUSH || get_hand_type() == STRAIGHT_FLUSH ||
-        get_hand_type() == ROYAL_FLUSH)
+        get_hand_type() == ROYAL_FLUSH || get_hand_type() == FLUSH_HOUSE ||
+        get_hand_type() == FLUSH_FIVE)
     {
         bool flush_selection[MAX_HAND_SIZE] = {false};
-        find_flush_in_played_cards(s_played_hand, s_played_top, min_len, flush_selection);
+        find_flush_in_played_cards(s_played_hand, s_played_top, flush_min_len, flush_selection);
         // Add the results into the final selection
         for (int i = 0; i <= s_played_top; i++)
         {
@@ -1507,6 +1513,26 @@ static inline void finish_undiscarded_card_animation(CardObject** undiscarded_ca
 
 static inline void select_cards_in_played_hand(void)
 {
+    enum HandType promoted = get_hand_type();
+    if (promoted == FLUSH || promoted == STRAIGHT_FLUSH || promoted == ROYAL_FLUSH)
+    {
+        select_flush_and_straight_cards_in_played_hand();
+        return;
+    }
+
+    if ((promoted == FLUSH_HOUSE || promoted == FLUSH_FIVE) && get_base_hand_type() != promoted)
+    {
+        if (get_base_hand_type() == FULL_HOUSE || get_base_hand_type() == FIVE_OF_A_KIND)
+        {
+            select_all_five_cards_in_played_hand();
+        }
+        else
+        {
+            select_flush_and_straight_cards_in_played_hand();
+        }
+        return;
+    }
+
     switch (get_base_hand_type()) // select the cards that apply to the underlying hand type
     {
         case NONE:

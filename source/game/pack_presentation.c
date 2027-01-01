@@ -50,8 +50,8 @@
 #define PACK_CARD_HOVER_SEL_Y   52
 #define PACK_CARD_OFFSCREEN_Y   (160 + TILE_SIZE)
 #define PACK_CARDS_MAX_SPACING  20
-#define PACK_CARDS_TEXT_Y_TOP   48
-#define PACK_CARDS_TEXT_Y_BOT   58
+#define PACK_CARDS_TEXT_Y_TOP   36
+#define PACK_CARDS_TEXT_Y_BOT   56
 #define PACK_INFO_PANEL_LEFT    9
 #define PACK_INFO_PANEL_RIGHT   24
 #define PACK_INFO_PANEL_TOP     14
@@ -89,7 +89,7 @@ static const BG_POINT PACK_SELECT_BTN_DEST      = { 26, 10 };
 static const Rect     PACK_BTNS_CLEAR_RECT      = { 26,  7, 28, 12 };
 static const Rect     PACK_INFO_TEXT_ERASE_RECT = { 72, 112, 200, 160 };
 static const Rect     PACK_CARDS_PRICE_RECT     = { 72,  96, 204, 112 };
-static const Rect     PACK_OWNED_PRICE_RECT     = { 72, PACK_CARDS_TEXT_Y_TOP, 200, PACK_CARDS_TEXT_Y_BOT };
+static const Rect     PACK_OWNED_PRICE_RECT     = { 72, PACK_CARDS_TEXT_Y_TOP, 240, PACK_CARDS_TEXT_Y_BOT };
 // clang-format on
 
 enum PackPresState
@@ -406,7 +406,8 @@ static void pack_pres_refresh_visuals(void)
     button_set_highlight(&s_skip_button, s_focus_area == PACK_FOCUS_SKIP);
     button_set_highlight(&s_select_button, s_focus_area == PACK_FOCUS_SELECT);
 
-    // Update Owned Jokers focus & sell price display
+    // Update Owned Jokers focus & sell price display: erase all first so overlapping
+    // neighboring Jokers never clip the newly printed focused price
     tte_erase_rect_wrapper(PACK_OWNED_PRICE_RECT);
     for (int i = 0; i < owned_count; i++)
     {
@@ -414,13 +415,21 @@ static void pack_pres_refresh_visuals(void)
         if (owned_joker == NULL)
             continue;
 
+        sprite_object_erase_text_under((SpriteObject*)owned_joker);
         bool focused = (s_focus_area == PACK_FOCUS_OWNED_JOKERS && s_owned_cursor == i);
         sprite_object_set_focus((SpriteObject*)owned_joker, focused);
-        if (focused && !key_is_down(KEY_CARD_SELECT))
+    }
+
+    if (s_focus_area == PACK_FOCUS_OWNED_JOKERS && s_owned_cursor >= 0 &&
+        s_owned_cursor < owned_count && !key_is_down(KEY_CARD_SELECT))
+    {
+        JokerObject* focused_joker =
+            (JokerObject*)list_get_at_idx(get_jokers_list(), s_owned_cursor);
+        if (focused_joker != NULL)
         {
             sprite_object_print_price_under(
-                (SpriteObject*)owned_joker,
-                joker_object_get_sell_price((Item*)owned_joker)
+                (SpriteObject*)focused_joker,
+                joker_object_get_sell_price((Item*)focused_joker)
             );
         }
     }

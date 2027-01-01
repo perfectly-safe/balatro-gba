@@ -829,23 +829,22 @@ MOD_REGISTER_PACK_JOKER_EX(
 );
 
 /*******************************************************************************
- * 11. Jokkelganger (Uncommon, $5) — Promotes poker hand by 1 tier (up to 5 OAK)
+ * 11. Jokkelganger (Uncommon, $5) — Copies your best played card for hand type
+ *     (ranks, Flush, Flush House, Flush Five) and retriggers the highest
+ *     scoring card once
  ******************************************************************************/
 MOD_DECLARE_DESC(ck_jokkelganger_desc)
 {
     (void)joker;
     return mod_print_desc(
-        TTE_BLACK_TAG "Promotes hand\ntype by " TTE_YELLOW_TAG "1" TTE_BLACK_TAG
-                      " tier\n(up to " TTE_YELLOW_TAG "5 OAK" TTE_BLACK_TAG ")\nwhile held",
+        TTE_BLACK_TAG "Copies your best\nplayed card for\nhand & Flush,\n" TTE_YELLOW_TAG
+                      "retriggers" TTE_BLACK_TAG " it once",
         dest_rect
     );
 }
 
 MOD_DECLARE_EFFECT(ck_jokkelganger_effect)
 {
-    (void)joker;
-    (void)scored_card;
-
     if (joker_event == JOKER_EVENT_ON_JOKER_ACQUIRED)
     {
         mod_add_hand_promote_source(1);
@@ -866,11 +865,53 @@ MOD_DECLARE_EFFECT(ck_jokkelganger_effect)
         return JOKER_EFFECT_FLAG_NONE;
     }
 
-    if (joker_event == JOKER_EVENT_ON_HAND_PLAYED && get_hand_type() != get_base_hand_type())
+    if (joker_event == JOKER_EVENT_ON_HAND_PLAYED)
     {
-        JokerEffect* effect = mod_prepare_effect(joker_effect);
-        effect->message = "Promoted!";
-        return JOKER_EFFECT_FLAG_MESSAGE;
+        // Pick the highest-ranked scoring card in the played hand to retrigger once
+        joker->scoring_state = 0;
+        CardObject** played = mod_get_played_array();
+        int top = get_played_top();
+        int best_idx = -1;
+        int best_rank = -1;
+        for (int i = 0; i <= top; i++)
+        {
+            if (played[i] != NULL && card_object_is_selected(played[i]) && played[i]->card != NULL)
+            {
+                if ((int)played[i]->card->rank > best_rank)
+                {
+                    best_rank = (int)played[i]->card->rank;
+                    best_idx = i;
+                }
+            }
+        }
+        if (best_idx >= 0)
+        {
+            joker->scoring_state = best_idx + 1;
+        }
+
+        if (get_hand_type() != get_base_hand_type())
+        {
+            JokerEffect* effect = mod_prepare_effect(joker_effect);
+            effect->message = "Promoted!";
+            return JOKER_EFFECT_FLAG_MESSAGE;
+        }
+        return JOKER_EFFECT_FLAG_NONE;
+    }
+
+    if (joker_event == JOKER_EVENT_ON_CARD_SCORED_END && scored_card != NULL &&
+        joker->scoring_state > 0)
+    {
+        int target_idx = joker->scoring_state - 1;
+        CardObject** played = mod_get_played_array();
+        if (target_idx <= get_played_top() && played[target_idx] != NULL &&
+            played[target_idx]->card == scored_card)
+        {
+            joker->scoring_state = 0;
+            JokerEffect* effect = mod_prepare_effect(joker_effect);
+            effect->retrigger = true;
+            effect->message = "Copy!";
+            return JOKER_EFFECT_FLAG_RETRIGGER | JOKER_EFFECT_FLAG_MESSAGE;
+        }
     }
 
     return JOKER_EFFECT_FLAG_NONE;

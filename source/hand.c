@@ -73,6 +73,8 @@ static Hand s_hand = {
 };
 
 // Forward declarations
+static void get_hand_distribution(u8 ranks_out[NUM_RANKS], u8 suits_out[NUM_SUITS]);
+static ContainedHandTypes evaluate_contained_hand_types(u8 ranks[NUM_RANKS], u8 suits[NUM_SUITS]);
 static ContainedHandTypes compute_contained_hand_types(void);
 static enum HandType compute_hand_type(struct ContainedHandTypes contained_types);
 
@@ -167,33 +169,64 @@ static void print_hand_type(const char* hand_type_str)
 static void apply_hand_promotion(void)
 {
     int steps = game_get_hand_promote_steps();
-    for (int i = 0; i < steps; i++)
+    if (steps <= 0 || s_hand.hand_selections == 0 || s_hand.state == HAND_DISCARD)
     {
-        switch (s_hand.hand_type)
+        return;
+    }
+
+    u8 ranks[NUM_RANKS];
+    u8 suits[NUM_SUITS];
+    get_hand_distribution(ranks, suits);
+
+    // Each promotion source (Jokkelganger) acts as an extra virtual copy of one played card,
+    // choosing the copy that yields the highest poker hand (ties broken by highest rank).
+    // Copying an existing card naturally upgrades ranks, Flush, Straight/Royal Flush, Flush House,
+    // and Flush Five, without fabricating missing ranks for a 4-card Straight.
+    for (int step = 0; step < steps; step++)
+    {
+        enum HandType best_type = s_hand.hand_type;
+        ContainedHandTypes best_contained = s_hand.contained_hands;
+        int best_rank = -1;
+        int best_suit = -1;
+
+        for (int i = 0; i <= s_hand.hand_top; i++)
         {
-            case HIGH_CARD:
-                s_hand.hand_type = PAIR;
-                s_hand.contained_hands.PAIR = 1;
-                break;
-            case PAIR:
-                s_hand.hand_type = THREE_OF_A_KIND;
-                s_hand.contained_hands.THREE_OF_A_KIND = 1;
-                break;
-            case TWO_PAIR:
-                s_hand.hand_type = FULL_HOUSE;
-                s_hand.contained_hands.FULL_HOUSE = 1;
-                break;
-            case THREE_OF_A_KIND:
-                s_hand.hand_type = FOUR_OF_A_KIND;
-                s_hand.contained_hands.FOUR_OF_A_KIND = 1;
-                break;
-            case FOUR_OF_A_KIND:
-                s_hand.hand_type = FIVE_OF_A_KIND;
-                s_hand.contained_hands.FIVE_OF_A_KIND = 1;
-                break;
-            default:
-                return;
+            CardObject* co = s_hand.cards[i];
+            if (co == NULL || co->card == NULL || !card_object_is_selected(co))
+            {
+                continue;
+            }
+
+            u8 r = co->card->rank;
+            u8 s = co->card->suit;
+            ranks[r]++;
+            suits[s]++;
+
+            ContainedHandTypes cand_contained = evaluate_contained_hand_types(ranks, suits);
+            enum HandType cand_type = compute_hand_type(cand_contained);
+
+            ranks[r]--;
+            suits[s]--;
+
+            if (best_rank < 0 || cand_type > best_type ||
+                (cand_type == best_type && (int)r > best_rank))
+            {
+                best_type = cand_type;
+                best_contained = cand_contained;
+                best_rank = (int)r;
+                best_suit = (int)s;
+            }
         }
+
+        if (best_rank < 0)
+        {
+            break;
+        }
+
+        ranks[best_rank]++;
+        suits[best_suit]++;
+        s_hand.hand_type = best_type;
+        s_hand.contained_hands = best_contained;
     }
 }
 
@@ -926,21 +959,10 @@ void select_paired_cards_in_hand(CardObject** played, int played_top, bool* sele
     }
 }
 
-static ContainedHandTypes compute_contained_hand_types(void)
+static ContainedHandTypes evaluate_contained_hand_types(u8 ranks[NUM_RANKS], u8 suits[NUM_SUITS])
 {
     ContainedHandTypes hand_types = {0};
-
-    // Idk if this is how Balatro does it but this is how I'm doing it
-    if (s_hand.hand_selections == 0 || s_hand.state == HAND_DISCARD)
-    {
-        return hand_types;
-    }
-
     hand_types.HIGH_CARD = 1;
-
-    u8 suits[NUM_SUITS];
-    u8 ranks[NUM_RANKS];
-    get_hand_distribution(ranks, suits);
 
     // The following can be optimized better but not sure how much it matters
     u8 n_of_a_kind = hand_contains_n_of_a_kind(ranks);
@@ -1022,6 +1044,23 @@ static ContainedHandTypes compute_contained_hand_types(void)
     }
 
     return hand_types;
+}
+
+static ContainedHandTypes compute_contained_hand_types(void)
+{
+    ContainedHandTypes hand_types = {0};
+
+    // Idk if this is how Balatro does it but this is how I'm doing it
+    if (s_hand.hand_selections == 0 || s_hand.state == HAND_DISCARD)
+    {
+        return hand_types;
+    }
+
+    u8 suits[NUM_SUITS];
+    u8 ranks[NUM_RANKS];
+    get_hand_distribution(ranks, suits);
+
+    return evaluate_contained_hand_types(ranks, suits);
 }
 
 static enum HandType compute_hand_type(struct ContainedHandTypes contained_types)
