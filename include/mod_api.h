@@ -554,6 +554,22 @@ static inline void mod_register_joker_acquired_hook(GameJokerAcquiredHook hook)
 }
 
 /**
+ * @brief Returns true if @p joker_id is currently in the rollable Shop/Pack pool.
+ */
+static inline bool mod_is_joker_rollable(int joker_id)
+{
+    return joker_is_rollable(joker_id);
+}
+
+/**
+ * @brief Register a run-scoped Shop/Pack roll boost hook (return a Joker ID or UNDEFINED).
+ */
+static inline void mod_register_joker_roll_boost_hook(JokerRollBoostHook hook)
+{
+    joker_register_roll_boost_hook(hook);
+}
+
+/**
  * @brief Read a boolean modpack config option by pack pointer and 0-based option index.
  */
 static inline bool mod_get_cfg_bool(const ModInfo* pack, int opt_idx)

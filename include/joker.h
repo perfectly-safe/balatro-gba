@@ -407,12 +407,28 @@ int joker_object_print_description(Item* joker_object, Rect dest_rect);
 int joker_roll_id(enum JokerRarity joker_rarity, enum RngSequence key);
 
 /**
+ * @brief Callback invoked before rolling a random Shop/Pack Joker.
+ *        Return a valid Joker registry ID to force-roll it, or UNDEFINED for normal rolling.
+ */
+typedef int (*JokerRollBoostHook)(enum RngSequence key);
+
+/**
  * @brief Set whether a Joker is available to be rolled for the shop, packs, etc.
  *
  * @param joker_id The ID of the joker whose availability to set.
  * @param rollable true to make it rollable, false otherwise.
  */
 void joker_set_rollable(int joker_id, bool rollable);
+
+/**
+ * @brief Returns true if @p joker_id is currently in the rollable pool.
+ */
+bool joker_is_rollable(int joker_id);
+
+/**
+ * @brief Register a run-scoped Shop/Pack roll boost callback (cleared on run reset).
+ */
+void joker_register_roll_boost_hook(JokerRollBoostHook hook);
 
 /**
  * @brief Unlock a normally non-rollable Joker (e.g. Cavendish) in the shop for the rest of this

@@ -46,6 +46,7 @@ BITSET_DEFINE(s_run_unlocked_jokers_bitset, MAX_DEFINABLE_JOKERS)
 BITSET_DEFINE(s_run_banned_jokers_bitset, MAX_DEFINABLE_JOKERS)
 
 static int s_allow_duplicate_jokers_count = 0;
+static JokerRollBoostHook s_joker_roll_boost_hook = NULL;
 
 // Lookup table of Joker Rarity strings. Used to display at the bottom of the description screen.
 static const char* JOKER_RARITY_STRINGS_LUT[MAX_RARITIES] =
@@ -585,6 +586,11 @@ void joker_unlock_in_shop(int joker_id)
         return;
     }
 
+    if (bitset_get_idx(&s_run_unlocked_jokers_bitset, joker_id))
+    {
+        return;
+    }
+
     bitset_set_idx(&s_run_unlocked_jokers_bitset, joker_id, true);
     if (!bitset_get_idx(&s_run_banned_jokers_bitset, joker_id) && !is_joker_owned(joker_id))
     {
@@ -639,14 +645,23 @@ static inline bool no_rollable_jokers(void)
     return bitset_is_empty(&s_rollable_jokers_bitset);
 }
 
-GBAL_UNUSED
-static inline bool joker_is_rollable(int joker_id)
+bool joker_is_rollable(int joker_id)
 {
+    if (joker_id < 0 || joker_id >= MAX_DEFINABLE_JOKERS)
+    {
+        return false;
+    }
     return bitset_get_idx(&s_rollable_jokers_bitset, joker_id);
+}
+
+void joker_register_roll_boost_hook(JokerRollBoostHook hook)
+{
+    s_joker_roll_boost_hook = hook;
 }
 
 void joker_reset_rollable_jokers(void)
 {
+    s_joker_roll_boost_hook = NULL;
     size_t num_jokers = get_joker_registry_size();
     if (num_jokers > MAX_DEFINABLE_JOKERS)
     {
@@ -757,7 +772,21 @@ Item* joker_object_roll_new(enum RngSequence key)
     else
 #endif
     {
-        joker_id = joker_roll_id(joker_get_random_rarity(key), key);
+        int boosted_id = UNDEFINED;
+        if (s_joker_roll_boost_hook != NULL)
+        {
+            boosted_id = s_joker_roll_boost_hook(key);
+        }
+
+        if (boosted_id >= 0 && boosted_id < (int)get_joker_registry_size() &&
+            (joker_duplicates_allowed() || joker_is_rollable(boosted_id)))
+        {
+            joker_id = boosted_id;
+        }
+        else
+        {
+            joker_id = joker_roll_id(joker_get_random_rarity(key), key);
+        }
     }
 
     Joker* joker = joker_new(joker_id);
