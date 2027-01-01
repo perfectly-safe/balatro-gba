@@ -1,7 +1,7 @@
 /**
  * @file mod_jokers.c
  *
- * @brief "Clanker Edition" modpack — 14 custom non-vanilla Jokers ported from the
+ * @brief "Clanker Edition" modpack — 15 custom non-vanilla Jokers ported from the
  *        original Clanker Edition mod onto GBAlatro's linker-section modding API.
  *
  * Build with: `make MODS=clanker` or `make MODS=all`
@@ -18,6 +18,7 @@
 #include "ck_prosopagnosia.h"
 #include "ck_recursion.h"
 #include "ck_service_ace.h"
+#include "ck_silver_lining.h"
 #include "ck_sloth.h"
 #include "ck_vainglorious.h"
 #include "mod_api.h"
@@ -250,8 +251,8 @@ MOD_DEFINE_PACK_EX(
     "clanker",
     "Clanker Edition",
     "Ludere",
-    "1.0",
-    "14 custom non-vanilla Clanker Jokers",
+    "1.1",
+    "15 custom non-vanilla Clanker Jokers",
     true,
     GBALATRO_GAME_VERSION,
     NULL,
@@ -470,16 +471,18 @@ MOD_REGISTER_PACK_JOKER(
 );
 
 /*******************************************************************************
- * 2. Last Dance (Rare, $12) — Hands -> 1, lost -> Discards; X5 Mult & X3 Chips
+ * 2. Last Dance (Rare, $8) — Hands -> 1, lost -> Discards; X5 Mult & X3 Chips;
+ *    earns $1 per remaining Discard at end of round
  ******************************************************************************/
 MOD_DECLARE_DESC(ck_last_dance_desc)
 {
     (void)joker;
     return mod_print_desc(
         TTE_BLACK_TAG "Set " TTE_BLUE_TAG "Hands" TTE_BLACK_TAG " to " TTE_BLUE_TAG
-                      "1" TTE_BLACK_TAG ",\nlost to " TTE_RED_TAG "Discards" TTE_BLACK_TAG
-                      "\n" TTE_RED_TAG "X5" TTE_BLACK_TAG " Mult and\n" TTE_BLUE_TAG
-                      "X3" TTE_BLACK_TAG " Chips",
+                      "1" TTE_BLACK_TAG ",\nadd to " TTE_RED_TAG "Discards" TTE_BLACK_TAG
+                      ".\n" TTE_RED_TAG "X5" TTE_BLACK_TAG " Mult and " TTE_BLUE_TAG
+                      "X3" TTE_BLACK_TAG "\nChips. Earn " TTE_YELLOW_TAG "$1" TTE_BLACK_TAG
+                      "\nper " TTE_RED_TAG "Discard" TTE_BLACK_TAG " left",
         dest_rect
     );
 }
@@ -514,6 +517,13 @@ MOD_DECLARE_EFFECT(ck_last_dance_effect)
         return JOKER_EFFECT_FLAG_XMULT | JOKER_EFFECT_FLAG_CHIPS;
     }
 
+    if (joker_event == JOKER_EVENT_ON_ROUND_END && g_game_vars.discards > 0)
+    {
+        JokerEffect* effect = mod_prepare_effect(joker_effect);
+        effect->money = g_game_vars.discards;
+        return JOKER_EFFECT_FLAG_MONEY;
+    }
+
     return JOKER_EFFECT_FLAG_NONE;
 }
 
@@ -522,7 +532,7 @@ MOD_REGISTER_PACK_JOKER(
     ck_01_last_dance,
     "Last Dance",
     RARE_JOKER,
-    12,
+    8,
     ck_last_danceTiles,
     ck_last_dancePal,
     0,
@@ -655,7 +665,7 @@ MOD_REGISTER_PACK_JOKER(
 );
 
 /*******************************************************************************
- * 5. Vainglorious (Uncommon, $9) — Sin #5 (Pride): Face cards X2 Mult if all face
+ * 5. Vainglorious (Uncommon, $8) — Sin #5 (Pride): Face cards X2 Mult if all face
  ******************************************************************************/
 MOD_DECLARE_DESC(ck_vainglorious_desc)
 {
@@ -702,7 +712,7 @@ MOD_REGISTER_PACK_JOKER(
     ck_04_vainglorious,
     "Vainglorious",
     UNCOMMON_JOKER,
-    9,
+    8,
     ck_vaingloriousTiles,
     ck_vaingloriousPal,
     0,
@@ -1187,15 +1197,16 @@ MOD_REGISTER_PACK_JOKER(
 );
 
 /*******************************************************************************
- * 12. Jonald (Uncommon, $5) — +20 Chips; pays $2 per left Joker (max 4) for X2 Chips
+ * 12. Jonald (Rare, $8) — +20 Chips; pays $2 per left Joker (max 4) for
+ *     additive +X1.5 total Chips each (X1.5 / X3.0 / X4.5 / X6.0)
  ******************************************************************************/
 MOD_DECLARE_DESC(ck_jonald_desc)
 {
     (void)joker;
     return mod_print_desc(
         TTE_BLUE_TAG "+20" TTE_BLACK_TAG " Chips. Taxes\n" TTE_YELLOW_TAG "$2" TTE_BLACK_TAG
-                     " per Joker to\nleft (max 4) to\n" TTE_BLUE_TAG "X2" TTE_BLACK_TAG
-                     " total Chips",
+                     " per Joker to\nleft (max 4) for\n" TTE_BLUE_TAG "+X1.5" TTE_BLACK_TAG
+                     " Chips each",
         dest_rect
     );
 }
@@ -1222,9 +1233,17 @@ MOD_DECLARE_EFFECT(ck_jonald_effect)
         if (g_game_vars.money >= 2)
         {
             g_game_vars.money -= 2;
-            chips = u32_protected_mult(chips, 2);
             taxed++;
         }
+    }
+
+    // Additive X1.5 Chips per taxed Joker (X1.5 / X3.0 / X4.5 / X6.0)
+    if (taxed > 0)
+    {
+        u32 halves = (u32)(taxed * 3);
+        u32 whole_part = u32_protected_mult(chips, halves / 2);
+        u32 half_part = (halves & 1U) ? (chips / 2) : 0;
+        chips = u32_protected_add(whole_part, half_part);
     }
 
     g_game_vars.chips = chips;
@@ -1238,8 +1257,8 @@ MOD_REGISTER_PACK_JOKER(
     clanker,
     ck_11_jonald,
     "Jonald",
-    UNCOMMON_JOKER,
-    5,
+    RARE_JOKER,
+    8,
     ck_jonaldTiles,
     ck_jonaldPal,
     0,
@@ -1248,13 +1267,12 @@ MOD_REGISTER_PACK_JOKER(
 );
 
 /*******************************************************************************
- * 13. Service Ace (Uncommon, $7) — Solo played Ace: +1 Hand and tennis game
- *     scoring: 15 (+15 Mult, $1) -> 30 (+30 Mult, $1) -> 40 (+40 Mult, $2) ->
- *     GAME! (X4 Mult, $6, resets to Love)
+ * 13. Service Ace (Uncommon, $7) — Solo played Ace: +1 Hand, +25 Mult & $2.
+ *     Every 4th trigger gives X4 Mult & $4 instead ("GAME!").
  ******************************************************************************/
 MOD_DECLARE_DESC(ck_service_ace_desc)
 {
-    static const char* const TENNIS_SCORES[4] = {"Love", "15", "30", "40"};
+    static const char* const REMAINING_LABELS[4] = {"3 left", "2 left", "1 left", "Ready!"};
     s32 step = (joker != NULL && joker->persistent_state >= 0 && joker->persistent_state < 4)
                    ? joker->persistent_state
                    : 0;
@@ -1263,11 +1281,11 @@ MOD_DECLARE_DESC(ck_service_ace_desc)
         desc,
         sizeof(desc),
         TTE_BLACK_TAG "Solo " TTE_YELLOW_TAG "Ace" TTE_BLACK_TAG ":" TTE_BLUE_TAG "+1" TTE_BLACK_TAG
-                      " Hand\n" TTE_RED_TAG "15/30/40" TTE_BLACK_TAG " Mult,\n" TTE_YELLOW_TAG
-                      "$1/$1/$2" TTE_BLACK_TAG ", then\n" TTE_RED_TAG "X4" TTE_BLACK_TAG
-                      " Mult and " TTE_YELLOW_TAG "$6" TTE_BLACK_TAG "\n(Score: " TTE_YELLOW_TAG
-                      "%s" TTE_BLACK_TAG ")",
-        TENNIS_SCORES[step]
+                      " Hand\n" TTE_RED_TAG "+25" TTE_BLACK_TAG " Mult and " TTE_YELLOW_TAG
+                      "$2" TTE_BLACK_TAG ".\n4th: " TTE_RED_TAG "X4" TTE_BLACK_TAG " Mult, "
+                      TTE_YELLOW_TAG "$4" TTE_BLACK_TAG "\n(Next: " TTE_YELLOW_TAG "%s"
+                      TTE_BLACK_TAG ")",
+        REMAINING_LABELS[step]
     );
     return mod_print_desc(desc, dest_rect);
 }
@@ -1290,27 +1308,17 @@ MOD_DECLARE_EFFECT(ck_service_ace_effect)
         }
 
         JokerEffect* effect = mod_prepare_effect(joker_effect);
-        switch (step)
+        if (step < 3)
         {
-            case 0:
-                effect->mult = 15;
-                effect->money = 1;
-                return JOKER_EFFECT_FLAG_MULT | JOKER_EFFECT_FLAG_MONEY;
-            case 1:
-                effect->mult = 30;
-                effect->money = 1;
-                return JOKER_EFFECT_FLAG_MULT | JOKER_EFFECT_FLAG_MONEY;
-            case 2:
-                effect->mult = 40;
-                effect->money = 2;
-                return JOKER_EFFECT_FLAG_MULT | JOKER_EFFECT_FLAG_MONEY;
-            default:
-                effect->xmult = 4;
-                effect->money = 6;
-                effect->message = "GAME!";
-                return JOKER_EFFECT_FLAG_XMULT | JOKER_EFFECT_FLAG_MONEY |
-                       JOKER_EFFECT_FLAG_MESSAGE;
+            effect->mult = 25;
+            effect->money = 2;
+            return JOKER_EFFECT_FLAG_MULT | JOKER_EFFECT_FLAG_MONEY;
         }
+
+        effect->xmult = 4;
+        effect->money = 4;
+        effect->message = "GAME!";
+        return JOKER_EFFECT_FLAG_XMULT | JOKER_EFFECT_FLAG_MONEY | JOKER_EFFECT_FLAG_MESSAGE;
     }
 
     return JOKER_EFFECT_FLAG_NONE;
@@ -1374,4 +1382,75 @@ MOD_REGISTER_PACK_JOKER(
     0,
     ck_prosopagnosia_desc,
     ck_prosopagnosia_effect
+);
+
+/*******************************************************************************
+ * 15. Silver Lining (Uncommon, $6) — Leftmost unscored played card also scores
+ *     and permanently adds +2 Mult to this Joker
+ ******************************************************************************/
+MOD_DECLARE_DESC(ck_silver_lining_desc)
+{
+    s32 mult = (joker != NULL && joker->persistent_state > 0) ? joker->persistent_state : 0;
+    char desc[256];
+    snprintf(
+        desc,
+        sizeof(desc),
+        TTE_BLACK_TAG "First " TTE_YELLOW_TAG "unscored" TTE_BLACK_TAG
+                      "\ncard also scores\nand adds " TTE_RED_TAG "+2" TTE_BLACK_TAG
+                      " Mult\n(Now " TTE_RED_TAG "+%ld" TTE_BLACK_TAG " Mult)",
+        (long)mult
+    );
+    return mod_print_desc(desc, dest_rect);
+}
+
+MOD_DECLARE_EFFECT(ck_silver_lining_effect)
+{
+    (void)scored_card;
+
+    if (joker_event == JOKER_EVENT_ON_HAND_PLAYED && !mod_is_copy_joker(joker))
+    {
+        CardObject** played = mod_get_played_array();
+        int top = get_played_top();
+        if (played != NULL)
+        {
+            for (int i = 0; i <= top; i++)
+            {
+                if (played[i] != NULL && played[i]->card != NULL &&
+                    !card_object_is_selected(played[i]))
+                {
+                    card_object_set_selected(played[i], true);
+                    played[i]->ty -= int2fx(10);
+                    joker->persistent_state += 2;
+                    JokerEffect* effect = mod_prepare_effect(joker_effect);
+                    effect->message = "Silver!";
+                    return JOKER_EFFECT_FLAG_MESSAGE;
+                }
+            }
+        }
+        return JOKER_EFFECT_FLAG_NONE;
+    }
+
+    if (joker_event == JOKER_EVENT_INDEPENDENT && joker->persistent_state > 0)
+    {
+        JokerEffect* effect = mod_prepare_effect(joker_effect);
+        effect->mult = (u32)joker->persistent_state;
+        return JOKER_EFFECT_FLAG_MULT;
+    }
+
+    return JOKER_EFFECT_FLAG_NONE;
+}
+
+MOD_REGISTER_PACK_JOKER_EX(
+    clanker,
+    ck_14_silver_lining,
+    "Silver Lining",
+    UNCOMMON_JOKER,
+    6,
+    true,
+    true,
+    ck_silver_liningTiles,
+    ck_silver_liningPal,
+    0,
+    ck_silver_lining_desc,
+    ck_silver_lining_effect
 );

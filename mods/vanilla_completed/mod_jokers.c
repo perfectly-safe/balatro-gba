@@ -1,7 +1,7 @@
 /**
  * @file mod_jokers.c
  *
- * @brief "Vanilla Completed" modpack — 41 vanilla Balatro Jokers (excluding Tarot, Planet,
+ * @brief "Vanilla Completed" modpack — 42 vanilla Balatro Jokers (excluding Tarot, Planet,
  *        Spectral, and Card Enhancement dependencies) with custom user-drawn pixel art.
  *
  * Build with: `make MODS=vanilla_completed` or `make MODS=all`
@@ -43,6 +43,7 @@
 #include "vc_runner.h"
 #include "vc_showman.h"
 #include "vc_smeared_joker.h"
+#include "vc_splash.h"
 #include "vc_square_joker.h"
 #include "vc_supernova.h"
 #include "vc_swashbuckler.h"
@@ -107,8 +108,8 @@ MOD_DEFINE_PACK_EX(
     "vanilla_completed",
     "Vanilla Completed",
     "Ludere",
-    "1.2",
-    "41 vanilla Balatro Jokers with custom pixel art",
+    "1.3",
+    "42 vanilla Balatro Jokers with custom pixel art",
     true,
     GBALATRO_GAME_VERSION,
     vc_config_options,
@@ -2670,4 +2671,59 @@ MOD_REGISTER_PACK_JOKER(
     0,
     vc_troubadour_desc,
     vc_troubadour_effect
+);
+
+/*******************************************************************************
+ * 42. Splash (Common, $3) — Every played card counts in scoring
+ ******************************************************************************/
+MOD_DECLARE_DESC(vc_splash_desc)
+{
+    (void)joker;
+    return mod_print_desc(TTE_BLACK_TAG "Every played\ncard counts\nin scoring", dest_rect);
+}
+
+MOD_DECLARE_EFFECT(vc_splash_effect)
+{
+    (void)scored_card;
+
+    if (joker_event == JOKER_EVENT_ON_HAND_PLAYED && !mod_is_copy_joker(joker))
+    {
+        CardObject** played = mod_get_played_array();
+        int top = get_played_top();
+        bool rescued_any = false;
+        if (played != NULL)
+        {
+            for (int i = 0; i <= top; i++)
+            {
+                if (played[i] != NULL && played[i]->card != NULL &&
+                    !card_object_is_selected(played[i]))
+                {
+                    card_object_set_selected(played[i], true);
+                    played[i]->ty -= int2fx(10);
+                    rescued_any = true;
+                }
+            }
+        }
+        if (rescued_any)
+        {
+            JokerEffect* effect = mod_prepare_effect(joker_effect);
+            effect->message = "Splash!";
+            return JOKER_EFFECT_FLAG_MESSAGE;
+        }
+    }
+
+    return JOKER_EFFECT_FLAG_NONE;
+}
+
+MOD_REGISTER_PACK_JOKER(
+    vanilla_completed,
+    vc_41_splash,
+    "Splash",
+    COMMON_JOKER,
+    3,
+    vc_splashTiles,
+    vc_splashPal,
+    0,
+    vc_splash_desc,
+    vc_splash_effect
 );
