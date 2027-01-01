@@ -46,7 +46,7 @@
 #define BLIND_BG_PRIMARY_PAL_IDX        19
 
 // Naming the stage where cards return from the discard pile to the deck "undiscard"
-#define PITCH_STEP_DISCARD_SFX   (-64)
+#define PITCH_STEP_DISCARD_SFX   64
 #define PITCH_STEP_DRAW_SFX      24
 #define PITCH_STEP_UNDISCARD_SFX (2 * PITCH_STEP_DRAW_SFX)
 
@@ -142,6 +142,8 @@ static const Rect     ROUND_RIGHT_VIEWPORT_RECT  = {9,       0,      29,     19 
 
 static void start_undiscarded_card_animation(CardObject** undiscarded_card_object);
 static void finish_undiscarded_card_animation(CardObject** undiscarded_card_object);
+static void play_draw_sfx(int num_steps);
+static void play_discard_sfx(int num_steps);
 
 /*******************************************************************************
  * ROUND SELECTIONGRID
@@ -274,11 +276,13 @@ static FIXED s_lerped_score = 0;
 static FIXED s_lerped_temp_score = 0;
 
 // discarded cards specific
-static bool s_sound_played = false;
-static bool s_discarded_card = false;
+EWRAM_DATA static bool s_sound_played = false;
+EWRAM_DATA static bool s_discarded_card = false;
 
-static int s_cards_drawn = 0;
-static int s_cards_discarded = 0;
+// These aren't totals, they are reset every time a set of cards is drawn, discarded, or played
+EWRAM_DATA static int s_cards_drawn = 0;
+EWRAM_DATA static int s_cards_played = 0;
+EWRAM_DATA static int s_cards_discarded = 0;
 
 static u32 s_nb_played_hands_this_round[HAND_TYPE_MAX] = {0};
 static bool s_last_hand_was_most_played = false;
@@ -1216,12 +1220,7 @@ static inline void card_in_hand_loop_handle_discard_and_shuffling(
 
             if (!s_sound_played)
             {
-                int sfx_rate = MM_BASE_PITCH_RATE + s_cards_discarded * PITCH_STEP_DISCARD_SFX;
-                if (sfx_rate < 256)
-                {
-                    sfx_rate = 256;
-                }
-                play_sfx(SFX_CARD_DRAW, (mm_word)sfx_rate, SFX_DEFAULT_VOLUME);
+                play_discard_sfx(s_cards_discarded);
                 s_sound_played = true;
             }
 
@@ -1275,6 +1274,10 @@ static inline void card_in_hand_loop_handle_discard_and_shuffling(
     {
         // This is never reached in the case of HAND_SHUFFLING. Not sure why but that's how it's
         // supposed to be.
+        // NOTE: This makes it very important to reset s_cards_discarded (and possibly other
+        // variables) in round_on_init, otherwise it accumulates and bad things happen (see #698)
+        // This spaghetti should be untangled in #499 where these variables will be reset in
+        // on_init() of states.
         set_hand_state(HAND_DRAW);
         s_sound_played = false;
         s_cards_discarded = 0;
@@ -1283,6 +1286,36 @@ static inline void card_in_hand_loop_handle_discard_and_shuffling(
         *break_loop = true;
         return;
     };
+}
+
+/**
+ * @brief Play a discard sound effect pitch shifted by @p num_steps
+ * @param num_steps Usually is the number of cards discarded.
+ */
+static inline void play_discard_sfx(int num_steps)
+{
+    // Clamp so it doesn't sound too low or worse, the number overflows.
+    static const mm_hword MIN_PITCH_RATE = MM_BASE_PITCH_RATE / 2;
+    play_sfx(
+        SFX_CARD_DRAW,
+        MAX(MM_BASE_PITCH_RATE - num_steps * PITCH_STEP_DISCARD_SFX, MIN_PITCH_RATE),
+        SFX_DEFAULT_VOLUME
+    );
+}
+
+/**
+ * @brief Play a draw sound effect pitch shifted by @p num_steps
+ * @param num_steps Usually is the number of cards drawn/played etc.
+ */
+static inline void play_draw_sfx(int num_steps)
+{
+    // Clamp so it doesn't sound too high or worse, the number overflows.
+    static const mm_hword MAX_PITCH_RATE = MM_BASE_PITCH_RATE * 4;
+    play_sfx(
+        SFX_CARD_DRAW,
+        MIN(MM_BASE_PITCH_RATE + num_steps * PITCH_STEP_DRAW_SFX, MAX_PITCH_RATE),
+        SFX_DEFAULT_VOLUME
+    );
 }
 
 static inline void select_flush_and_straight_cards_in_played_hand(void)
@@ -1642,11 +1675,7 @@ static inline void card_draw(void)
     // Sort the hand after drawing a card
     sort_cards();
 
-    play_sfx(
-        SFX_CARD_DRAW,
-        MM_BASE_PITCH_RATE + s_cards_drawn * PITCH_STEP_DRAW_SFX,
-        SFX_DEFAULT_VOLUME
-    );
+    play_draw_sfx(s_cards_drawn);
 }
 
 static inline void round_process_card_draw(void)
@@ -1822,6 +1851,7 @@ static inline void finish_undiscarded_card_animation(CardObject** undiscarded_ca
     deck_push((*undiscarded_card_object)->card);
     card_object_destroy(undiscarded_card_object);
 
+    // TODO: Pitch should be dynamic by how many cards were undiscarded
     play_sfx(SFX_CARD_DRAW, MM_BASE_PITCH_RATE + PITCH_STEP_UNDISCARD_SFX, SFX_DEFAULT_VOLUME);
 }
 
@@ -1970,15 +2000,11 @@ static inline void cards_in_hand_update_loop(void)
                         hand[i] = NULL;
                         shift_all_null_cards_to_end();
 
-                        play_sfx(
-                            SFX_CARD_DRAW,
-                            MM_BASE_PITCH_RATE + s_cards_drawn * PITCH_STEP_DISCARD_SFX,
-                            SFX_DEFAULT_VOLUME
-                        );
+                        play_draw_sfx(s_cards_played);
 
                         set_hand_top(get_hand_top() - 1);
                         hand_set_nb_selected_cards(hand_get_nb_selected_cards() - 1);
-                        s_cards_drawn++;
+                        s_cards_played++;
 
                         s_discarded_card = true;
                     }
@@ -1986,7 +2012,7 @@ static inline void cards_in_hand_update_loop(void)
                     if (i == 0 && s_discarded_card == false && g_game_vars.timer % FRAMES(10) == 0)
                     {
                         set_hand_state(HAND_PLAYING);
-                        s_cards_drawn = 0;
+                        s_cards_played = 0;
                         hand_set_nb_selected_cards(0);
                         g_game_vars.timer = TM_ZERO;
                         s_scored_card_index = get_played_size();
@@ -2713,11 +2739,7 @@ static bool play_ended_played_cards_update(int played_idx)
         // play the sound only once per card, when it is pushed off-screen to the right
         if (!s_sound_played)
         {
-            play_sfx(
-                SFX_CARD_DRAW,
-                MM_BASE_PITCH_RATE + s_cards_drawn * PITCH_STEP_DISCARD_SFX,
-                SFX_DEFAULT_VOLUME
-            );
+            play_discard_sfx(s_cards_discarded);
             s_sound_played = true;
         }
 
@@ -2727,7 +2749,7 @@ static bool play_ended_played_cards_update(int played_idx)
             discard_push(s_played_hand[played_idx]->card); // Push the card to the discard pile
             card_object_destroy(&s_played_hand[played_idx]);
 
-            s_cards_drawn++; // This technically isn't drawing cards, I'm just reusing the variable
+            s_cards_discarded++;
             s_sound_played = false; // Allow for the sound for the next card to be played
 
             // we reached hand_top, all cards have been discarded
@@ -2743,7 +2765,7 @@ static bool play_ended_played_cards_update(int played_idx)
                 }
 
                 play_state = PLAY_STARTING;
-                s_cards_drawn = 0;
+                s_cards_discarded = 0;
                 hand_set_nb_selected_cards(0);
                 s_played_top = -1; // Reset the played stack
                 s_scored_card_index = 0;
@@ -2874,6 +2896,7 @@ void round_on_init(void)
     hand_set_nb_selected_cards(0);
     s_cards_drawn = 0;
     s_cards_discarded = 0;
+    s_cards_played = 0;
     s_sound_played = false;
     s_desc_item = NULL;
     s_desc_timer = 0;
